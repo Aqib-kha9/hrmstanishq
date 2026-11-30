@@ -24,6 +24,11 @@ import {
   Info,
   ChevronRight,
   Sparkles,
+  HelpCircle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,6 +83,9 @@ export function CTCStructureCalculator() {
   const [lwfMonthly, setLwfMonthly] = useState<number>(0);
   const [loanEmiMonthly, setLoanEmiMonthly] = useState<number>(0);
   const [otherDeductionsMonthly, setOtherDeductionsMonthly] = useState<number>(0);
+
+  // Quick Guide Visibility
+  const [showGuide, setShowGuide] = useState<boolean>(true);
 
   // Database Masters
   const [minimumWagesList, setMinimumWagesList] = useState<MinimumWageItem[]>([]);
@@ -306,7 +314,16 @@ export function CTCStructureCalculator() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowGuide(!showGuide)}
+            className="h-10 px-3.5 rounded-xl border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 text-xs font-bold cursor-pointer shadow-sm flex items-center gap-1.5"
+          >
+            <HelpCircle className="h-4 w-4 text-amber-400" />
+            {showGuide ? "Hide Quick Guide" : "📖 Quick Guide: Yeh Kaise Kaam Karta Hai?"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -325,6 +342,113 @@ export function CTCStructureCalculator() {
         </div>
       </div>
 
+      {/* ── INTERACTIVE ON-SCREEN USER GUIDE ── */}
+      {showGuide && (
+        <Card className="rounded-3xl border-blue-200 bg-gradient-to-br from-blue-50/90 via-indigo-50/40 to-white shadow-sm overflow-hidden">
+          <CardHeader className="p-5 pb-3 border-b border-blue-100 bg-blue-100/50">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-600/30">
+                  <BookOpen className="h-5 w-5" />
+                </div>
+                <div>
+                  <CardTitle className="text-sm font-black uppercase tracking-tight text-blue-950 flex items-center gap-2">
+                    Quick Guide: Yeh Salary Calculator Kaise Kaam Karta Hai?
+                  </CardTitle>
+                  <CardDescription className="text-xs text-blue-800/80 font-medium mt-0.5">
+                    Kisi bhi salary number (CTC, Gross, ya In-Hand) se poora Wage Code compliant salary structure 1 second me automatic calculate karein.
+                  </CardDescription>
+                </div>
+              </div>
+              <Badge className="bg-blue-600 text-white font-black text-[9px] uppercase tracking-wider px-3 py-1 rounded-lg w-fit">
+                HR & Management Guide
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="p-5 pt-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              {/* Feature 1: Reverse Solver */}
+              <div className="p-4 rounded-2xl bg-white border border-blue-100/80 shadow-xs space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-100 text-blue-800 font-black text-xs">
+                    1
+                  </span>
+                  <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
+                    🔄 Reverse Solver Engine
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Aapke paas jo bhi number available ho use daalein, baaki system nikal dega:
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-blue-900 shrink-0">• CTC Budget:</strong> Company ka total cost — Gross aur in-hand nikal aayega.
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-indigo-900 shrink-0">• Gross Offer:</strong> Offer letter ka Gross daalein — CTC aur in-hand mil jayega.
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-emerald-900 shrink-0">• Net In-Hand:</strong> Agar candidate bole <em>"Mujhe exact ₹30,000 account me chahiye"</em>, to engine reverse calculate karke company ka CTC nikal dega!
+                  </li>
+                </ul>
+              </div>
+
+              {/* Feature 2: Govt Wage Code & Minimum Wage */}
+              <div className="p-4 rounded-2xl bg-white border border-blue-100/80 shadow-xs space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-800 font-black text-xs">
+                    2
+                  </span>
+                  <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
+                    🏛️ Govt Wage Code Compliance
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Labour laws aur govt compliance automatic enforce hoti hai:
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• 50% Basic Rule:</strong> Naye Wage Code ke mutabiq Basic Salary Gross ka kam se kam 50% honi chahiye.
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• State Floor Rate:</strong> State (jaise MP • Skilled) ke official minimum wage se kam Basic nahi ho sakti.
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• HRA (40% / 50%):</strong> Metro cities ke liye 50% aur Non-metro (Indore, Ratlam) ke liye 40% of Basic.
+                  </li>
+                </ul>
+              </div>
+
+              {/* Feature 3: Statutory Benefits */}
+              <div className="p-4 rounded-2xl bg-white border border-blue-100/80 shadow-xs space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800 font-black text-xs">
+                    3
+                  </span>
+                  <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
+                    🛡️ Statutory Deductions & Benefits
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  PF, ESI, Bonus aur Gratuity ka transparent hisaab:
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• PF:</strong> 12% Employee deduction + 13% Employer contribution (Company cost).
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• ESIC Health:</strong> Sirf unhi par lagu hota hai jinki monthly Gross ≤ ₹21,000 ho.
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <strong className="text-slate-900 shrink-0">• Bonus & Gratuity:</strong> 8.33% Bonus aur 4.81% Gratuity company CTC me auto-include hoti hai.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* ── TOP KPI METRIC CARDS ── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Card 1: Total CTC */}
@@ -341,6 +465,9 @@ export function CTCStructureCalculator() {
             </div>
             <div className="text-xs font-bold text-blue-700 mt-1">
               {fmt(calcResult.monthly.ctc)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
+              Company ka total kharcha (Gross + Co. PF + ESI + Gratuity + Bonus)
             </div>
           </CardContent>
         </Card>
@@ -360,6 +487,9 @@ export function CTCStructureCalculator() {
             <div className="text-xs font-bold text-indigo-700 mt-1">
               {fmt(calcResult.monthly.gross)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
             </div>
+            <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
+              Employee ki total salary bina kisi deduction ke (Basic + HRA + Allowances)
+            </div>
           </CardContent>
         </Card>
 
@@ -377,6 +507,9 @@ export function CTCStructureCalculator() {
             </div>
             <div className="text-xs font-bold text-emerald-800 mt-1">
               {fmt(calcResult.monthly.netTakeHome)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
+              Har mahine employee ke bank account me aane wala actual in-hand amount
             </div>
           </CardContent>
         </Card>
@@ -405,7 +538,10 @@ export function CTCStructureCalculator() {
               {/* Basis Buttons */}
               <div>
                 <Label className="text-[10px] font-black uppercase text-slate-600 tracking-wider">Select Calculation Basis</Label>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mt-1.5 border border-slate-200">
+                <p className="text-[10px] text-slate-500 mt-0.5 mb-1.5 font-medium leading-relaxed">
+                  💡 <strong>Tip:</strong> Jo number aapke paas ho use select karein (CTC, Gross, ya In-Hand). Reverse solver baaki dono numbers automatically calculate kar lega.
+                </p>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mt-1 border border-slate-200">
                   <button
                     type="button"
                     onClick={() => setBasis("CTC")}
@@ -506,12 +642,17 @@ export function CTCStructureCalculator() {
           {/* STEP 2: State & Minimum Wage Rules */}
           <Card className="rounded-2xl border-slate-200 shadow-sm bg-white">
             <CardHeader className="p-5 pb-3 border-b border-slate-100">
-              <CardTitle className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-black text-white">
-                  2
-                </span>
-                State & Wage Code Minimums
-              </CardTitle>
+              <div>
+                <CardTitle className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-black text-white">
+                    2
+                  </span>
+                  State & Wage Code Minimums
+                </CardTitle>
+                <CardDescription className="text-[10px] text-slate-500 mt-1 font-medium">
+                  State minimum wage rate check aur Wage Code 50% Basic salary compliance.
+                </CardDescription>
+              </div>
             </CardHeader>
             <CardContent className="p-5 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
@@ -605,12 +746,17 @@ export function CTCStructureCalculator() {
           {/* STEP 3: Statutory Benefit Toggles (PF, ESIC, Bonus, Gratuity) */}
           <Card className="rounded-2xl border-slate-200 shadow-sm bg-white">
             <CardHeader className="p-5 pb-3 border-b border-slate-100">
-              <CardTitle className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-black text-white">
-                  3
-                </span>
-                Statutory Deductions & Allowances
-              </CardTitle>
+              <div>
+                <CardTitle className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-black text-white">
+                    3
+                  </span>
+                  Statutory Deductions & Allowances
+                </CardTitle>
+                <CardDescription className="text-[10px] text-slate-500 mt-1 font-medium">
+                  PF, ESIC (Gross ≤ ₹21k), Gratuity (4.81%) aur Annual Bonus schemes enable/disable karein.
+                </CardDescription>
+              </div>
             </CardHeader>
             <CardContent className="p-5 space-y-4 text-xs">
               {/* PF Row */}
