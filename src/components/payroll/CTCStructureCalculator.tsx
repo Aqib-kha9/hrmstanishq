@@ -94,10 +94,11 @@ export function CTCStructureCalculator() {
     async function loadMasters() {
       try {
         const res = await apiGet<any>("/payroll/minimum-wages");
-        if (res && res.data) {
-          setMinimumWagesList(res.data.records || []);
-          if (res.data.states && res.data.states.length > 0) setStatesList(res.data.states);
-          if (res.data.categories && res.data.categories.length > 0) setCategoriesList(res.data.categories);
+        const data = res?.data || res;
+        if (data) {
+          setMinimumWagesList(data.records || (Array.isArray(data) ? data : []));
+          if (data.states && data.states.length > 0) setStatesList(data.states);
+          if (data.categories && data.categories.length > 0) setCategoriesList(data.categories);
         }
       } catch (err) {
         console.warn("Failed to load minimum wages from API, using fallback catalog:", err);

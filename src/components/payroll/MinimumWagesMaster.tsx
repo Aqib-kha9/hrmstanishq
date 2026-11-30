@@ -68,11 +68,13 @@ export function MinimumWagesMaster() {
         apiGet<any>("/payroll/minimum-wages"),
         apiGet<any>("/payroll/pt-slabs"),
       ]);
-      if (mwRes && mwRes.data) {
-        setWages(mwRes.data.records || []);
+      const mwData = mwRes?.data || mwRes;
+      if (mwData) {
+        setWages(mwData.records || (Array.isArray(mwData) ? mwData : []));
       }
-      if (ptRes && ptRes.data) {
-        setPtSlabs(ptRes.data || []);
+      const ptData = ptRes?.data || ptRes;
+      if (ptData) {
+        setPtSlabs(Array.isArray(ptData) ? ptData : []);
       }
     } catch (err) {
       console.error("Failed to load minimum wages or PT slabs:", err);

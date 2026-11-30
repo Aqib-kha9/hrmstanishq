@@ -106,9 +106,8 @@ export function SalaryStructureRoster() {
     setLoading(true);
     try {
       const res = await apiGet<any>("/payroll/salary-structures");
-      if (res && res.data) {
-        setRoster(res.data);
-      }
+      const list = Array.isArray(res) ? res : (res?.data || res?.rows || []);
+      setRoster(list);
     } catch (err) {
       console.error("Failed to load salary structures roster:", err);
     } finally {
