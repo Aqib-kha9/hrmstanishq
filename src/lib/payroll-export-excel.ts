@@ -49,24 +49,36 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     wb.Sheets["PT"] = { "!ref": "A1:AA45" };
   }
 
+  // Clean Minimum Wages sheet (eliminates "Removed Records: Formula from /xl/worksheets/sheet5.xml")
+  // The template contains 1,196 broken dynamic formulas in columns F, G, H, I with cyclic text references (MAX(F$1:F1)).
+  // Calculations only need columns A, B, and C (rows 1-15).
+  const mwWs = wb.Sheets["Minimum Wages"];
+  if (mwWs) {
+    for (const cell in mwWs) {
+      if (cell.startsWith("!")) continue;
+      const col = cell.replace(/[0-9]/g, "");
+      if (["E", "F", "G", "H", "I", "J", "K", "L"].includes(col)) {
+        delete mwWs[cell];
+      }
+    }
+    mwWs["!ref"] = "A1:D15";
+    mwWs["!cols"] = [{ wch: 18 }, { wch: 20 }, { wch: 24 }, { wch: 24 }];
+  }
+
   // Sanitize Workbook Defined Names (eliminates "Removed Records: Named range from /xl/workbook.xml")
+  // Dynamic OFFSET ranges or corrupt references in workbook.xml trigger Excel repair warnings.
   wb.Workbook = wb.Workbook || {};
-  wb.Workbook.Names = [
-    {
-      Name: "CategoryList",
-      Ref: "OFFSET('Minimum Wages'!$I$2,0,0,MAX(1,COUNTIF('Minimum Wages'!$I$2:$I$300,\"*\")),1)",
-    },
-    {
-      Name: "StateList",
-      Ref: "OFFSET('Minimum Wages'!$G$2,0,0,MAX(1,COUNTIF('Minimum Wages'!$G$2:$G$300,\"*\")),1)",
-    },
-    {
-      Name: "PT_State_List",
-      Ref: "PT!$T$3:$T$34",
-    },
+  wb.Workbook.Names = [];
+  wb.Workbook.Sheets = [
+    { name: "Monthly_Payroll_Ledger", Hidden: 0 },
+    { name: "Bank_Disbursement", Hidden: 0 },
+    { name: "CTC_Calculator", Hidden: 0 },
+    { name: "Solver", Hidden: 1 },
+    { name: "Minimum Wages", Hidden: 0 },
+    { name: "PT", Hidden: 0 },
   ];
 
-  // Clean PT sheet (eliminates "Removed Records: Formula from /xl/worksheets/sheet5.xml")
+  // Clean PT sheet
   const ptWs = wb.Sheets["PT"];
   if (ptWs) {
     // Replace broken Table13 references with valid Excel formulas
@@ -400,6 +412,7 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     }
   }
   calcWs["!ref"] = `A1:CE${maxCalcRow}`;
+  delete calcWs["!autofilter"];
 
   // ==========================================
   // SHEET 3: Solver (Full 60-column Dynamic Calculations)
@@ -460,6 +473,18 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
   wb.SheetNames = ["Monthly_Payroll_Ledger", "Bank_Disbursement", "CTC_Calculator", "Solver", "Minimum Wages", "PT"];
   wb.Sheets["Monthly_Payroll_Ledger"] = wsLedger;
   wb.Sheets["Bank_Disbursement"] = wsBank;
+
+  // Ensure explicit sheet visibility and clean defined names
+  wb.Workbook = wb.Workbook || {};
+  wb.Workbook.Names = [];
+  wb.Workbook.Sheets = [
+    { name: "Monthly_Payroll_Ledger", Hidden: 0 },
+    { name: "Bank_Disbursement", Hidden: 0 },
+    { name: "CTC_Calculator", Hidden: 0 },
+    { name: "Solver", Hidden: 1 },
+    { name: "Minimum Wages", Hidden: 0 },
+    { name: "PT", Hidden: 0 },
+  ];
 
   const companyTag = selectedCompany && selectedCompany !== "All Companies"
     ? `_${selectedCompany.replace(/[^a-zA-Z0-9]/g, "_")}`
