@@ -322,7 +322,7 @@ export function CTCStructureCalculator() {
             className="h-10 px-3.5 rounded-xl border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 text-xs font-bold cursor-pointer shadow-sm flex items-center gap-1.5"
           >
             <HelpCircle className="h-4 w-4 text-amber-400" />
-            {showGuide ? "Hide Quick Guide" : "📖 Quick Guide: Yeh Kaise Kaam Karta Hai?"}
+            {showGuide ? "Hide Guide" : "Architecture Guide"}
           </Button>
           <Button
             variant="outline"
@@ -342,7 +342,7 @@ export function CTCStructureCalculator() {
         </div>
       </div>
 
-      {/* ── INTERACTIVE ON-SCREEN USER GUIDE ── */}
+      {/* ── INTERACTIVE ON-SCREEN ARCHITECTURE GUIDE ── */}
       {showGuide && (
         <Card className="rounded-3xl border-blue-200 bg-gradient-to-br from-blue-50/90 via-indigo-50/40 to-white shadow-sm overflow-hidden">
           <CardHeader className="p-5 pb-3 border-b border-blue-100 bg-blue-100/50">
@@ -353,15 +353,15 @@ export function CTCStructureCalculator() {
                 </div>
                 <div>
                   <CardTitle className="text-sm font-black uppercase tracking-tight text-blue-950 flex items-center gap-2">
-                    Quick Guide: Yeh Salary Calculator Kaise Kaam Karta Hai?
+                    Compensation Architecture & Reverse Solver Engine
                   </CardTitle>
                   <CardDescription className="text-xs text-blue-800/80 font-medium mt-0.5">
-                    Kisi bhi salary number (CTC, Gross, ya In-Hand) se poora Wage Code compliant salary structure 1 second me automatic calculate karein.
+                    Compute compliant Wage Code salary structures in real-time from any baseline (CTC, Gross Earnings, or Net Take-Home).
                   </CardDescription>
                 </div>
               </div>
               <Badge className="bg-blue-600 text-white font-black text-[9px] uppercase tracking-wider px-3 py-1 rounded-lg w-fit">
-                HR & Management Guide
+                Statutory Compliance Guide
               </Badge>
             </div>
           </CardHeader>
@@ -374,21 +374,21 @@ export function CTCStructureCalculator() {
                     1
                   </span>
                   <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
-                    🔄 Reverse Solver Engine
+                    Three-Way Reverse Solver
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Aapke paas jo bhi number available ho use daalein, baaki system nikal dega:
+                  Select your known baseline; the engine computes the entire remaining structure:
                 </p>
                 <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-blue-900 shrink-0">• CTC Budget:</strong> Company ka total cost — Gross aur in-hand nikal aayega.
+                    <strong className="text-blue-900 shrink-0">• CTC (Budget):</strong> Establishes overall employer liability, deriving gross and net pay.
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-indigo-900 shrink-0">• Gross Offer:</strong> Offer letter ka Gross daalein — CTC aur in-hand mil jayega.
+                    <strong className="text-indigo-900 shrink-0">• Gross Offer:</strong> Computes statutory employer costs and net take-home from agreed gross salary.
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-emerald-900 shrink-0">• Net In-Hand:</strong> Agar candidate bole <em>"Mujhe exact ₹30,000 account me chahiye"</em>, to engine reverse calculate karke company ka CTC nikal dega!
+                    <strong className="text-emerald-900 shrink-0">• Net Take-Home:</strong> Solves backward to compute the exact company CTC required to yield a specific in-hand figure.
                   </li>
                 </ul>
               </div>
@@ -400,21 +400,21 @@ export function CTCStructureCalculator() {
                     2
                   </span>
                   <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
-                    🏛️ Govt Wage Code Compliance
+                    Labour Code & Wage Floor
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Labour laws aur govt compliance automatic enforce hoti hai:
+                  Enforces Indian Labour Code requirements and official state benchmarks:
                 </p>
                 <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• 50% Basic Rule:</strong> Naye Wage Code ke mutabiq Basic Salary Gross ka kam se kam 50% honi chahiye.
+                    <strong className="text-slate-900 shrink-0">• 50% Basic Rule:</strong> Guarantees Basic Salary is at least 50% of Gross Compensation to safeguard retirement benefits.
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• State Floor Rate:</strong> State (jaise MP • Skilled) ke official minimum wage se kam Basic nahi ho sakti.
+                    <strong className="text-slate-900 shrink-0">• Minimum Wage Floor:</strong> Ensures Basic cannot drop below state statutory rates (e.g. MP • Skilled).
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• HRA (40% / 50%):</strong> Metro cities ke liye 50% aur Non-metro (Indore, Ratlam) ke liye 40% of Basic.
+                    <strong className="text-slate-900 shrink-0">• HRA Standard:</strong> Allots 50% of Basic for Metro areas and 40% for Non-Metro locations.
                   </li>
                 </ul>
               </div>
@@ -426,21 +426,21 @@ export function CTCStructureCalculator() {
                     3
                   </span>
                   <span className="font-black text-slate-900 uppercase tracking-tight text-xs">
-                    🛡️ Statutory Deductions & Benefits
+                    Statutory Deductions & Benefits
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  PF, ESI, Bonus aur Gratuity ka transparent hisaab:
+                  Comprehensive computation of employer and employee contributions:
                 </p>
                 <ul className="space-y-1.5 text-[11px] text-slate-700 font-medium">
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• PF:</strong> 12% Employee deduction + 13% Employer contribution (Company cost).
+                    <strong className="text-slate-900 shrink-0">• Provident Fund:</strong> 12% Employee deduction + 13% Employer liability (with optional ₹15k wage cap).
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• ESIC Health:</strong> Sirf unhi par lagu hota hai jinki monthly Gross ≤ ₹21,000 ho.
+                    <strong className="text-slate-900 shrink-0">• ESIC Coverage:</strong> Mandatory health cover for employees with Gross Wages ≤ ₹21,000/mo.
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <strong className="text-slate-900 shrink-0">• Bonus & Gratuity:</strong> 8.33% Bonus aur 4.81% Gratuity company CTC me auto-include hoti hai.
+                    <strong className="text-slate-900 shrink-0">• Bonus & Gratuity:</strong> Accrues 8.33% Annual Bonus (Statutory vs Ex-gratia) and 4.81% Gratuity into CTC.
                   </li>
                 </ul>
               </div>
@@ -467,7 +467,7 @@ export function CTCStructureCalculator() {
               {fmt(calcResult.monthly.ctc)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
             </div>
             <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
-              Company ka total kharcha (Gross + Co. PF + ESI + Gratuity + Bonus)
+              Total annual employer liability (Gross + Employer PF/ESI + Gratuity + Bonus)
             </div>
           </CardContent>
         </Card>
@@ -488,7 +488,7 @@ export function CTCStructureCalculator() {
               {fmt(calcResult.monthly.gross)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
             </div>
             <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
-              Employee ki total salary bina kisi deduction ke (Basic + HRA + Allowances)
+              Total earnings before statutory employee deductions (Basic + HRA + Allowances)
             </div>
           </CardContent>
         </Card>
@@ -509,7 +509,7 @@ export function CTCStructureCalculator() {
               {fmt(calcResult.monthly.netTakeHome)} <span className="text-[10px] text-slate-500 font-medium">per month</span>
             </div>
             <div className="text-[10px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100 font-medium leading-relaxed">
-              Har mahine employee ke bank account me aane wala actual in-hand amount
+              Actual take-home pay credited to the employee's bank account each month
             </div>
           </CardContent>
         </Card>
@@ -539,7 +539,7 @@ export function CTCStructureCalculator() {
               <div>
                 <Label className="text-[10px] font-black uppercase text-slate-600 tracking-wider">Select Calculation Basis</Label>
                 <p className="text-[10px] text-slate-500 mt-0.5 mb-1.5 font-medium leading-relaxed">
-                  💡 <strong>Tip:</strong> Jo number aapke paas ho use select karein (CTC, Gross, ya In-Hand). Reverse solver baaki dono numbers automatically calculate kar lega.
+                  Select your target input metric. The reverse solver iteratively calculates the remaining compensation parameters.
                 </p>
                 <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mt-1 border border-slate-200">
                   <button
@@ -650,7 +650,7 @@ export function CTCStructureCalculator() {
                   State & Wage Code Minimums
                 </CardTitle>
                 <CardDescription className="text-[10px] text-slate-500 mt-1 font-medium">
-                  State minimum wage rate check aur Wage Code 50% Basic salary compliance.
+                  Automatic state minimum wage floor validation and 50% Basic wage code compliance.
                 </CardDescription>
               </div>
             </CardHeader>
@@ -754,7 +754,7 @@ export function CTCStructureCalculator() {
                   Statutory Deductions & Allowances
                 </CardTitle>
                 <CardDescription className="text-[10px] text-slate-500 mt-1 font-medium">
-                  PF, ESIC (Gross ≤ ₹21k), Gratuity (4.81%) aur Annual Bonus schemes enable/disable karein.
+                  Configure PF, ESIC (Gross ≤ ₹21k), Gratuity (4.81%), and Annual Bonus eligibility.
                 </CardDescription>
               </div>
             </CardHeader>
