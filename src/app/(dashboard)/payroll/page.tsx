@@ -43,7 +43,9 @@ import {
     Mail,
     Send,
     Building2,
-    User
+    User,
+    Loader2,
+    RefreshCw
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -630,7 +632,12 @@ export default function PayrollPage() {
                         </h1>
                         <div className="flex items-center gap-3 mt-4">
                             <p className="text-[8px] font-black text-slate-400 uppercase tracking-[0.4em]">Payment Records • Salary Processing</p>
-                            {elapsedDays && (
+                            {loading && (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[8px] font-black uppercase tracking-widest border border-indigo-200 animate-pulse">
+                                    <Loader2 className="h-3 w-3 animate-spin text-indigo-600" /> Calculating Live Payroll...
+                                </span>
+                            )}
+                            {elapsedDays && !loading && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[8px] font-black uppercase tracking-widest border border-amber-200">
                                     <Clock className="h-2.5 w-2.5" /> Pro-rated · Day {elapsedDays}
                                 </span>
@@ -814,6 +821,16 @@ export default function PayrollPage() {
                         </Select>
                         <Button
                             variant="outline"
+                            onClick={loadLedger}
+                            disabled={loading}
+                            className="h-12 px-4 rounded-2xl bg-white border-none shadow-sm font-black text-[9px] uppercase tracking-widest text-slate-700 hover:text-slate-900 transition-all cursor-pointer"
+                            title="Refresh Salary Ledger"
+                        >
+                            <RefreshCw className={cn("h-4 w-4 mr-1.5 text-indigo-500", loading && "animate-spin")} />
+                            {loading ? "Refreshing..." : "Refresh"}
+                        </Button>
+                        <Button
+                            variant="outline"
                             onClick={handleExportExcel}
                             className="h-12 px-6 rounded-2xl bg-white border-none shadow-sm font-black text-[9px] uppercase tracking-widest text-slate-900"
                         >
@@ -827,8 +844,15 @@ export default function PayrollPage() {
                     <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-center justify-between">
                         <div>
                             <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Total Employees</p>
-                            <p className="text-xl font-black text-slate-900 mt-1">{totalFilteredEmployees} <span className="text-[9px] font-bold text-slate-400">Staff</span></p>
-                            {selectedCompany !== "All Companies" && (
+                            {loading ? (
+                                <div className="flex items-center gap-2 mt-2">
+                                    <Loader2 className="h-4 w-4 text-indigo-400 animate-spin" />
+                                    <span className="text-xs font-bold text-slate-400">Calculating...</span>
+                                </div>
+                            ) : (
+                                <p className="text-xl font-black text-slate-900 mt-1">{totalFilteredEmployees} <span className="text-[9px] font-bold text-slate-400">Staff</span></p>
+                            )}
+                            {selectedCompany !== "All Companies" && !loading && (
                                 <p className="text-[8px] font-bold text-indigo-600 truncate max-w-[140px] mt-0.5">{selectedCompany}</p>
                             )}
                         </div>
@@ -839,7 +863,14 @@ export default function PayrollPage() {
                     <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-center justify-between">
                         <div>
                             <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Total Gross</p>
-                            <p className="text-xl font-black text-slate-900 mt-1">₹{totalFilteredGross.toLocaleString()}</p>
+                            {loading ? (
+                                <div className="flex items-center gap-2 mt-2">
+                                    <Loader2 className="h-4 w-4 text-indigo-400 animate-spin" />
+                                    <span className="text-xs font-bold text-slate-400">Calculating...</span>
+                                </div>
+                            ) : (
+                                <p className="text-xl font-black text-slate-900 mt-1">₹{totalFilteredGross.toLocaleString()}</p>
+                            )}
                             <p className="text-[8px] font-bold text-slate-400 mt-0.5">Prorated Base</p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-indigo-50 flex items-center justify-center">
@@ -849,7 +880,14 @@ export default function PayrollPage() {
                     <div className="p-4 rounded-2xl bg-white border border-slate-100 shadow-xs flex items-center justify-between">
                         <div>
                             <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Total Deductions</p>
-                            <p className="text-xl font-black text-rose-600 mt-1">₹{totalFilteredDeductions.toLocaleString()}</p>
+                            {loading ? (
+                                <div className="flex items-center gap-2 mt-2">
+                                    <Loader2 className="h-4 w-4 text-rose-400 animate-spin" />
+                                    <span className="text-xs font-bold text-slate-400">Calculating...</span>
+                                </div>
+                            ) : (
+                                <p className="text-xl font-black text-rose-600 mt-1">₹{totalFilteredDeductions.toLocaleString()}</p>
+                            )}
                             <p className="text-[8px] font-bold text-slate-400 mt-0.5">PF, ESI, PT & Loan</p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-rose-50 flex items-center justify-center">
@@ -859,7 +897,14 @@ export default function PayrollPage() {
                     <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-100 shadow-xs flex items-center justify-between">
                         <div>
                             <p className="text-[9px] font-black uppercase tracking-widest text-emerald-800">Net Disbursement</p>
-                            <p className="text-xl font-black text-emerald-700 mt-1">₹{totalFilteredNet.toLocaleString()}</p>
+                            {loading ? (
+                                <div className="flex items-center gap-2 mt-2">
+                                    <Loader2 className="h-4 w-4 text-emerald-500 animate-spin" />
+                                    <span className="text-xs font-bold text-slate-400">Calculating...</span>
+                                </div>
+                            ) : (
+                                <p className="text-xl font-black text-emerald-700 mt-1">₹{totalFilteredNet.toLocaleString()}</p>
+                            )}
                             <p className="text-[8px] font-bold text-emerald-600 mt-0.5">Ready for Payout</p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-emerald-100 flex items-center justify-center">
@@ -891,7 +936,17 @@ export default function PayrollPage() {
                                 <CardTitle className="text-lg font-black italic text-slate-900 underline underline-offset-4 decoration-[#D9F99D] decoration-2 uppercase tracking-tighter">Monthly Salary List</CardTitle>
                                 <CardDescription className="text-[8px] font-black text-slate-400 mt-4 uppercase tracking-[0.3em] italic">Branch salary details</CardDescription>
                             </div>
-                            <Badge className="bg-slate-900 text-white border-none font-black text-[8px] tracking-[0.2em] px-4 py-2 rounded-xl uppercase">Cycle: {globalRules.cycle}</Badge>
+                            <div className="flex items-center gap-2">
+                                {loading && (
+                                    <span className="flex items-center gap-1.5 text-[8px] font-black text-indigo-600 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl uppercase tracking-wider animate-pulse">
+                                        <Loader2 className="h-3 w-3 animate-spin text-indigo-600" />
+                                        Loading Records...
+                                    </span>
+                                )}
+                                <Badge className="bg-slate-900 text-white border-none font-black text-[8px] tracking-[0.2em] px-4 py-2 rounded-xl uppercase flex items-center gap-1.5">
+                                    Cycle: {globalRules.cycle}
+                                </Badge>
+                            </div>
                         </div>
                     </CardHeader>
                     <CardContent className="mt-4">
@@ -919,7 +974,46 @@ export default function PayrollPage() {
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {paginatedLedger.map((row) => {
+                                {loading ? (
+                                    <TableRow className="border-none hover:bg-transparent">
+                                        <TableCell colSpan={9} className="h-80 text-center py-16">
+                                            <div className="flex flex-col items-center justify-center gap-4">
+                                                <div className="relative flex items-center justify-center">
+                                                    <div className="h-16 w-16 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin" />
+                                                    <Wallet className="h-7 w-7 text-indigo-600 absolute" />
+                                                </div>
+                                                <div className="flex flex-col items-center gap-1">
+                                                    <h4 className="text-sm font-black text-slate-900 uppercase italic tracking-tight">
+                                                        Loading Monthly Salary Ledger...
+                                                    </h4>
+                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest max-w-md">
+                                                        Fetching attendance muster, pro-rating payable days, absent/LWP and statutory deductions (PF, ESI, PT)
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 mt-2">
+                                                    <span className="h-2 w-2 rounded-full bg-indigo-600 animate-bounce [animation-delay:-0.3s]" />
+                                                    <span className="h-2 w-2 rounded-full bg-indigo-600 animate-bounce [animation-delay:-0.15s]" />
+                                                    <span className="h-2 w-2 rounded-full bg-indigo-600 animate-bounce" />
+                                                </div>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ) : filteredLedger.length === 0 ? (
+                                    <TableRow className="border-none hover:bg-transparent">
+                                        <TableCell colSpan={9} className="h-56 text-center py-12">
+                                            <div className="flex flex-col items-center justify-center gap-2">
+                                                <AlertCircle className="h-8 w-8 text-slate-300" />
+                                                <p className="text-xs font-bold text-slate-600 uppercase tracking-widest">
+                                                    No employee salary records found
+                                                </p>
+                                                <p className="text-[10px] text-slate-400">
+                                                    Try adjusting your search query, company or branch filters
+                                                </p>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ) : (
+                                    paginatedLedger.map((row) => {
                                     const pNet = calculateProductionNet(row);
                                     return (
                                         <TableRow
@@ -1085,12 +1179,13 @@ export default function PayrollPage() {
                                             </TableCell>
                                         </TableRow>
                                     )
-                                })}
+                                })
+                            )}
                             </TableBody>
                         </Table>
 
                         {/* Enterprise Pagination Controls */}
-                        {filteredLedger.length > 0 && (
+                        {!loading && filteredLedger.length > 0 && (
                             <EnterprisePagination
                                 currentPage={currentPage}
                                 totalPages={totalPages}

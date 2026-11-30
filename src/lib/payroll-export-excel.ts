@@ -53,6 +53,14 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
   wb.Workbook = wb.Workbook || {};
   wb.Workbook.Names = [
     {
+      Name: "CategoryList",
+      Ref: "OFFSET('Minimum Wages'!$I$2,0,0,MAX(1,COUNTIF('Minimum Wages'!$I$2:$I$300,\"*\")),1)",
+    },
+    {
+      Name: "StateList",
+      Ref: "OFFSET('Minimum Wages'!$G$2,0,0,MAX(1,COUNTIF('Minimum Wages'!$G$2:$G$300,\"*\")),1)",
+    },
+    {
       Name: "PT_State_List",
       Ref: "PT!$T$3:$T$34",
     },
@@ -82,6 +90,28 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
       const c = ptWs[cell];
       if (c && c.f && (c.f.includes("[") || c.f.includes("_xlws") || c.f.includes("Table") || c.f.includes("#REF") || c.f.includes("#NAME"))) {
         delete ptWs[cell];
+      }
+    }
+  }
+
+  // Safety sweep for CTC_Calculator and Solver
+  const initialCalcWs = wb.Sheets["CTC_Calculator"];
+  if (initialCalcWs) {
+    for (const cell in initialCalcWs) {
+      if (cell.startsWith("!")) continue;
+      const c = initialCalcWs[cell];
+      if (c && c.f && (c.f.includes("[") || c.f.includes("#REF") || c.f.includes("#NAME"))) {
+        delete c.f;
+      }
+    }
+  }
+  const initialSolverWs = wb.Sheets["Solver"];
+  if (initialSolverWs) {
+    for (const cell in initialSolverWs) {
+      if (cell.startsWith("!")) continue;
+      const c = initialSolverWs[cell];
+      if (c && c.f && (c.f.includes("[") || c.f.includes("#REF") || c.f.includes("#NAME"))) {
+        delete initialSolverWs[cell];
       }
     }
   }
