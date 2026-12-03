@@ -73,8 +73,8 @@ const SOW_ONBOARDING_DOCUMENTS = [
         key: "pan",
         title: "PAN Card",
         shortName: "PAN Card",
-        mandatory: true,
-        description: "10-digit PAN card copy with photograph and signature",
+        mandatory: false,
+        description: "10-digit PAN card copy with photograph and signature (Optional)",
         accept: ".pdf,.png,.jpg,.jpeg",
         icon: CreditCard,
     },
@@ -91,8 +91,8 @@ const SOW_ONBOARDING_DOCUMENTS = [
         key: "passbook_cheque",
         title: "Cancelled Cheque / Passbook Copy",
         shortName: "Passbook / Cheque",
-        mandatory: true,
-        description: "Bank proof showing account holder name, A/C number & IFSC",
+        mandatory: false,
+        description: "Bank proof showing account holder name, A/C number & IFSC (Optional)",
         accept: ".pdf,.png,.jpg,.jpeg",
         icon: Building2,
     },
@@ -100,8 +100,8 @@ const SOW_ONBOARDING_DOCUMENTS = [
         key: "education_certificate",
         title: "Highest Educational Qualification Certificate",
         shortName: "Education Certificate",
-        mandatory: true,
-        description: "Degree / Diploma / Highest educational certificate or marksheet",
+        mandatory: false,
+        description: "Degree / Diploma / Highest educational certificate or marksheet (Optional)",
         accept: ".pdf,.png,.jpg,.jpeg",
         icon: GraduationCap,
     },
@@ -136,8 +136,8 @@ const SOW_ONBOARDING_DOCUMENTS = [
         key: "signed_offer_letter",
         title: "Signed Offer Letter / Appointment Letter Acceptance",
         shortName: "Signed Offer / Acceptance",
-        mandatory: true,
-        description: "Signed & accepted copy of offer letter or appointment letter",
+        mandatory: false,
+        description: "Signed & accepted copy of offer letter or appointment letter (Optional)",
         accept: ".pdf,.png,.jpg,.jpeg",
         icon: CheckSquare,
     },
@@ -361,8 +361,7 @@ const validateField = (id: string, value: string): string | null => {
             if (v && v.length > 30) return "PF number must be under 30 characters";
             return null;
         case "uan":
-            if (!v) return "Universal Account Number (UAN) is required";
-            if (!UAN_RE.test(v.replace(/\s/g, ""))) return "UAN must be exactly 12 digits (e.g. 101234567890)";
+            if (v && !UAN_RE.test(v.replace(/\s/g, ""))) return "UAN must be exactly 12 digits (e.g. 101234567890)";
             return null;
         case "licDetails":
             if (v && v.length > 100) return "LIC details must be under 100 characters";
@@ -774,8 +773,8 @@ function OnboardingForm() {
             alert("Please select the Date of Joining for the employee before approving.");
             return;
         }
-        if (!approvalOverrides.uan || !/^\d{12}$/.test(approvalOverrides.uan.trim())) {
-            alert("Universal Account Number (UAN) is required and must be exactly 12 digits (e.g. 101234567890).");
+        if (approvalOverrides.uan && approvalOverrides.uan.trim() && !/^\d{12}$/.test(approvalOverrides.uan.trim())) {
+            alert("Universal Account Number (UAN) must be exactly 12 digits (e.g. 101234567890) if provided.");
             return;
         }
         setApproveLoading(true);
@@ -3070,10 +3069,10 @@ function OnboardingForm() {
                                             <div className="space-y-3">
                                                 <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1">
                                                     <span>Universal Account Number (UAN)</span>
-                                                    <span className="text-red-500 font-bold">*</span>
+                                                    <span className="text-slate-400 font-bold normal-case text-[9px]">(Optional)</span>
                                                 </Label>
                                                 <Input
-                                                    placeholder="12-digit UAN (e.g. 101234567890)"
+                                                    placeholder="12-digit UAN (Optional)"
                                                     maxLength={12}
                                                     className={inputClass("uan", "h-12 bg-slate-50 border-none rounded-xl px-5 font-black text-xs tracking-widest font-mono")}
                                                     value={formData.uan}
@@ -4457,13 +4456,13 @@ function OnboardingForm() {
                                     <div>
                                         <Label className="text-[10px] font-bold text-slate-600 mb-1 flex items-center gap-1">
                                             <span>UAN ID</span>
-                                            <span className="text-red-500 font-bold">*</span>
+                                            <span className="text-slate-400 font-normal text-[9px]">(Optional)</span>
                                         </Label>
                                         <Input
                                             value={approvalOverrides.uan}
                                             maxLength={12}
                                             onChange={(e) => setApprovalOverrides(a => ({ ...a, uan: e.target.value.replace(/\D/g, "") }))}
-                                            placeholder="12-digit UAN"
+                                            placeholder="12-digit UAN (Optional)"
                                             className="h-10 rounded-xl bg-slate-50 font-bold text-xs font-mono"
                                         />
                                     </div>
@@ -4480,7 +4479,7 @@ function OnboardingForm() {
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                                     <div>
-                                        <Label className="text-[10px] font-bold text-slate-700 mb-1 block">PAN Card Number (Statutory Identity)</Label>
+                                        <Label className="text-[10px] font-bold text-slate-700 mb-1 block">PAN Card Number <span className="text-slate-400 font-normal text-[9px]">(Optional)</span></Label>
                                         <Input
                                             value={approvalOverrides.pan}
                                             onChange={(e) => setApprovalOverrides(a => ({ ...a, pan: e.target.value.toUpperCase() }))}

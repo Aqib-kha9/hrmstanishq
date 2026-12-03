@@ -56,8 +56,8 @@ const DOCUMENT_DEFINITIONS = [
     {
         id: "pan_card",
         title: "2. PAN Card",
-        description: "Permanent Account Number card copy with clear photograph and signature.",
-        mandatory: true,
+        description: "Permanent Account Number card copy with clear photograph and signature (Optional).",
+        mandatory: false,
         accept: ".pdf,.png,.jpg,.jpeg",
     },
     {
@@ -70,15 +70,15 @@ const DOCUMENT_DEFINITIONS = [
     {
         id: "passbook_cheque",
         title: "4. Cancelled Cheque / Passbook Copy",
-        description: "Clear copy displaying your account holder name, account number & IFSC.",
-        mandatory: true,
+        description: "Clear copy displaying your account holder name, account number & IFSC (Optional).",
+        mandatory: false,
         accept: ".pdf,.png,.jpg,.jpeg",
     },
     {
         id: "education_certificate",
         title: "5. Highest Educational Qualification Certificate",
-        description: "Degree, diploma, or highest qualification certificate / marksheet.",
-        mandatory: true,
+        description: "Degree, diploma, or highest qualification certificate / marksheet (Optional).",
+        mandatory: false,
         accept: ".pdf,.png,.jpg,.jpeg",
     },
     {
@@ -105,8 +105,8 @@ const DOCUMENT_DEFINITIONS = [
     {
         id: "signed_offer_letter",
         title: "9. Signed Offer Letter / Appointment Letter Acceptance",
-        description: "Signed & accepted copy of the company offer letter or appointment letter.",
-        mandatory: true,
+        description: "Signed & accepted copy of the company offer letter or appointment letter (Optional).",
+        mandatory: false,
         accept: ".pdf,.png,.jpg,.jpeg",
     },
     {
@@ -377,29 +377,19 @@ function CandidateOnboardingContent() {
                 errors.ifsc_code = "Valid 11-character IFSC code is required (e.g. HDFC0001234)";
             }
 
-            // Section 2: Statutory EPFO & ESIC Declarations
-            if (formData.has_existing_pf) {
-                if (!formData.uan.trim() || !/^\d{12}$/.test(formData.uan.trim())) {
-                    errors.uan = "Valid 12-digit Universal Account Number (UAN) is required for existing PF members";
-                }
+            // Section 2: Statutory EPFO & ESIC Declarations (UAN is completely optional; validate format only if entered)
+            if (formData.has_existing_pf && formData.uan.trim() && !/^\d{12}$/.test(formData.uan.trim())) {
+                errors.uan = "UAN must be exactly 12 digits if provided";
             }
             // ESIC IP number is completely optional
         }
 
-        // ── STEP 2: Mandatory Document Uploads (Page 3) ──
+        // ── STEP 2: Document Uploads (Page 3) ──
         if (step === 2) {
             if (!uploadedDocs.aadhaar_card) {
                 errors.docs = "Please upload your Aadhaar Card (mandatory verification document)";
-            } else if (!uploadedDocs.pan_card) {
-                errors.docs = "Please upload your PAN Card";
             } else if (!uploadedDocs.photo) {
                 errors.docs = "Please upload your recent Passport Size Photograph";
-            } else if (!uploadedDocs.passbook_cheque && !uploadedDocs.bank_proof) {
-                errors.docs = "Please upload your Cancelled Cheque / Bank Passbook Copy (mandatory for salary credit)";
-            } else if (!uploadedDocs.education_certificate) {
-                errors.docs = "Please upload your Highest Educational Qualification Certificate";
-            } else if (!uploadedDocs.signed_offer_letter) {
-                errors.docs = "Please upload your Signed Offer Letter / Appointment Letter Acceptance";
             }
         }
 
@@ -462,7 +452,7 @@ function CandidateOnboardingContent() {
                 pf_ceiling: true,
                 pf_employment_date: formData.has_existing_pf ? (formData.prev_exit_date || null) : null,
                 pf_number: formData.has_existing_pf ? (formData.prev_pf_number.trim().toUpperCase() || null) : null,
-                uan: formData.has_existing_pf ? formData.uan.trim() : null,
+                uan: formData.has_existing_pf && formData.uan.trim() ? formData.uan.trim() : null,
 
                 has_existing_esic: Boolean(formData.has_existing_esic),
                 esic_applicable: Boolean(formData.has_existing_esic),
@@ -1043,7 +1033,7 @@ function CandidateOnboardingContent() {
                                         </div>
                                         <div className="flex items-start gap-1.5 bg-white/80 p-2.5 rounded-lg border border-amber-200/70 font-semibold text-amber-950">
                                             <CheckCircle2 className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
-                                            <span><strong>Passbook Proof:</strong> Uploaded Cheque / Passbook copy in Step 3 must reflect identical numbers.</span>
+                                            <span><strong>Double-Check Numbers:</strong> Please verify your account number & IFSC carefully (Cheque/Passbook upload is optional).</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1201,13 +1191,13 @@ function CandidateOnboardingContent() {
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div>
                                                     <Label className="text-[11px] font-bold text-slate-700">
-                                                        Universal Account Number (UAN) <span className="text-rose-500">*</span>
+                                                        Universal Account Number (UAN) <span className="text-[10px] text-slate-400 font-normal">(Optional)</span>
                                                     </Label>
                                                     <Input
                                                         value={formData.uan}
                                                         onChange={(e) => updateField("uan", e.target.value.replace(/\D/g, ""))}
                                                         className="h-10 rounded-xl bg-white mt-1 font-mono font-bold text-xs"
-                                                        placeholder="12-digit UAN number"
+                                                        placeholder="12-digit UAN number (Optional)"
                                                         maxLength={12}
                                                     />
                                                     {fieldErrors.uan && <p className="text-[10px] text-rose-500 mt-1">{fieldErrors.uan}</p>}
@@ -1608,7 +1598,7 @@ function CandidateOnboardingContent() {
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">EPFO / UAN Status</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.has_existing_pf ? `Existing UAN: ${formData.uan}` : "First-Time Member (Fresh UAN Allocation)"}
+                                            {formData.has_existing_pf ? `Existing UAN: ${formData.uan || "Not Provided (Optional)"}` : "First-Time Member (Fresh UAN Allocation)"}
                                         </span>
                                     </div>
                                     <div>
