@@ -1209,7 +1209,7 @@ function OnboardingForm() {
         };
 
         if (!isEditing) {
-            basePayload.password = "Welcome@123";
+            basePayload.password = "Password@123";
             basePayload.send_offer_letter = false;
         }
 
@@ -1378,7 +1378,7 @@ function OnboardingForm() {
                     Authorization: `Bearer ${token}`,
                     "Content-Type": "application/json",
                 },
-                body: JSON.stringify({ password: "Welcome@123" }),
+                body: JSON.stringify({ password: "Password@123" }),
             });
             if (!res.ok) {
                 const err = await res.json().catch(() => ({ message: "Failed to send offer letter" }));
