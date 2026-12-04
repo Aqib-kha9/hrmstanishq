@@ -372,44 +372,51 @@ const validateField = (id: string, value: string): string | null => {
 };
 
 /** Validate all fields on a given step. Returns an object of { fieldId: errorMessage }. */
-const validateStep = (step: number, formData: Record<string, string>): FieldErrors => {
+const validateStep = (step: number, formData: Record<string, string>, isEditing = false): FieldErrors => {
     const errors: FieldErrors = {};
     const check = (id: string) => {
         const err = validateField(id, formData[id] || "");
         if (err) errors[id] = err;
     };
+    const checkOptionalInEdit = (id: string) => {
+        const val = (formData[id] || "").trim();
+        if (isEditing && !val) return;
+        check(id);
+    };
     switch (step) {
         case 0:
             check("name");
             check("email");
-            check("phone");
-            check("dob");
-            check("doj");
-            check("gender");
-            check("maritalStatus");
-            check("fatherOrHusbandName");
-            check("emergencyName");
-            check("emergencyPhone");
-            check("emergencyRelation");
-            check("aadhaar");
+            checkOptionalInEdit("phone");
+            checkOptionalInEdit("dob");
+            checkOptionalInEdit("doj");
+            checkOptionalInEdit("gender");
+            checkOptionalInEdit("maritalStatus");
+            checkOptionalInEdit("fatherOrHusbandName");
+            checkOptionalInEdit("emergencyName");
+            checkOptionalInEdit("emergencyPhone");
+            checkOptionalInEdit("emergencyRelation");
+            checkOptionalInEdit("aadhaar");
             check("pan");
-            check("address");
+            checkOptionalInEdit("address");
             break;
         case 1:
-            check("company");
-            check("location");
-            check("dept");
+            checkOptionalInEdit("company");
+            checkOptionalInEdit("location");
+            checkOptionalInEdit("dept");
             check("role");
-            check("jobTitle");
-            check("shiftStartTime");
-            check("shiftEndTime");
-            check("halfDayLateMinutes");
+            checkOptionalInEdit("jobTitle");
+            checkOptionalInEdit("shiftStartTime");
+            checkOptionalInEdit("shiftEndTime");
+            checkOptionalInEdit("halfDayLateMinutes");
             break;
         case 2:
-            check("fixedGross");
-            check("bankName");
-            check("accountNo");
-            check("ifsc");
+            if (!isEditing || (formData.fixedGross || "").trim() !== "") {
+                check("fixedGross");
+            }
+            checkOptionalInEdit("bankName");
+            checkOptionalInEdit("accountNo");
+            checkOptionalInEdit("ifsc");
             check("pfEmployeeRate");
             check("pfEmployerRate");
             check("esicEmployeeRate");
@@ -443,6 +450,7 @@ function OnboardingForm() {
     const singleFileInputRef = useRef<HTMLInputElement>(null);
     const [targetSingleDoc, setTargetSingleDoc] = useState<string | null>(null);
     const [uploadedFiles, setUploadedFiles] = useState<{ file: File; docType: string }[]>([]);
+    const [existingDocuments, setExistingDocuments] = useState<any[]>([]);
 
     // ── Post-creation offer letter state ──
     const [createdEmployee, setCreatedEmployee] = useState<{ id: number; emp_code: string; name: string; email: string } | null>(null);
@@ -492,56 +500,95 @@ function OnboardingForm() {
                         }
                     } else {
                         try {
-                            const [emp, salaryResponse]: any = await Promise.all([
+                            const [emp, salaryResponse, docsResponse]: any = await Promise.all([
                                 apiGet(`/employees/${editId}`),
-                                apiGet(`/employees/${editId}/salary`).catch(() => ({ current: null }))
+                                apiGet(`/employees/${editId}/salary`).catch(() => ({ current: null })),
+                                apiGet(`/documents/employee/${editId}`, { limit: 100 }).catch(() => []),
                             ]);
                             const currentSalary = salaryResponse?.current || {};
+                            const docsList = Array.isArray(docsResponse)
+                                ? docsResponse
+                                : Array.isArray(docsResponse?.data)
+                                ? docsResponse.data
+                                : [];
+                            setExistingDocuments(docsList);
+
+                            const empCodeVal = emp.emp_code || "";
+                            setSuggestedEmpCode(empCodeVal);
+                            setCustomEmpCode(empCodeVal);
+
+                            const resolvedCompanyId = emp.company_id
+                                ? emp.company_id.toString()
+                                : emp.company?.id
+                                ? emp.company.id.toString()
+                                : (emp.company_name
+                                    ? co.find((c) => c.name.toLowerCase() === emp.company_name.toLowerCase())?.id?.toString()
+                                    : "") || "";
+
+                            const resolvedOfficeId = emp.office_id
+                                ? emp.office_id.toString()
+                                : emp.office?.id
+                                ? emp.office.id.toString()
+                                : (emp.location
+                                    ? of.find((o) => o.name.toLowerCase() === emp.location.toLowerCase())?.id?.toString()
+                                    : "") || "";
 
                             setFormData((prev) => ({
                                 ...prev,
                                 name: emp.name || "",
                                 email: emp.email || "",
                                 phone: emp.phone || "",
-                                dob: emp.date_of_birth ? emp.date_of_birth.split("T")[0] : "",
-                                gender: emp.gender || "male",
-                                maritalStatus: emp.marital_status || "unmarried",
+                                dob: emp.date_of_birth ? String(emp.date_of_birth).split("T")[0] : "",
+                                gender: (emp.gender || "male").toLowerCase(),
+                                maritalStatus: (emp.marital_status || "unmarried").toLowerCase(),
                                 fatherOrHusbandName: emp.father_or_husband_name || "",
                                 address: emp.address || "",
                                 aadhaar: emp.aadhaar_number || "",
-                                role: emp.role ? emp.role.toUpperCase() : "EMPLOYEE",
+                                role: emp.roleDetails?.name
+                                    ? emp.roleDetails.name.toUpperCase()
+                                    : (emp.role ? emp.role.toUpperCase() : "EMPLOYEE"),
                                 jobTitle: emp.designation || "",
                                 dept: emp.department || "Operations",
                                 hrManager: emp.hr_manager || "",
-                                doj: emp.date_of_joining ? emp.date_of_joining.split("T")[0] : "",
-                                company: emp.company_id ? emp.company_id.toString() : "",
-                                location: emp.office_id ? emp.office_id.toString() : (emp.location ? of.find((o) => o.name === emp.location)?.id?.toString() : "") || "",
-                                fixedGross: currentSalary.fixed_gross?.toString() || emp.fixed_gross?.toString() || "",
+                                doj: emp.date_of_joining ? String(emp.date_of_joining).split("T")[0] : "",
+                                company: resolvedCompanyId,
+                                location: resolvedOfficeId,
+                                fixedGross: currentSalary.fixed_gross != null
+                                    ? currentSalary.fixed_gross.toString()
+                                    : (emp.fixed_gross != null ? emp.fixed_gross.toString() : ""),
+                                hraApplicable: (currentSalary.hra_applicable ?? emp.hra_applicable ?? true) ? "Yes" : "No",
+                                conveyance: (currentSalary.conveyance ?? 0).toString(),
+                                medicalAllowance: (currentSalary.medical_allowance ?? 0).toString(),
+                                specialAllowance: (currentSalary.special_allowance ?? 0).toString(),
+                                performanceAllowance: (currentSalary.performance_allowance ?? emp.performance_allowance ?? 0).toString(),
                                 bankName: emp.bank_name || "",
                                 accountNo: emp.bank_account_number || "",
                                 ifsc: emp.ifsc_code || "",
                                 paymentMode: emp.payment_mode || "Bank Transfer",
+                                pfApplicable: (currentSalary.pf_applicable ?? emp.pf_applicable ?? true) ? "Yes" : "No",
                                 pfCeiling: (currentSalary.pf_ceiling ?? emp.pf_ceiling) ? "Yes" : "No",
+                                pfEmploymentDate: emp.pf_employment_date ? String(emp.pf_employment_date).split("T")[0] : "",
                                 esicApplicable: (currentSalary.esic_applicable ?? emp.esic_applicable) ? "Yes" : "No",
                                 pfContributionMode: (currentSalary.pf_contribution_mode ?? emp.pf_contribution_mode) || "shared",
-                                pfEmployeeRate: currentSalary.pf_employee_rate?.toString() || "0.12",
-                                pfEmployerRate: currentSalary.pf_employer_rate?.toString() || "0.12",
+                                pfEmployeeRate: currentSalary.pf_employee_rate != null ? currentSalary.pf_employee_rate.toString() : "0.12",
+                                pfEmployerRate: currentSalary.pf_employer_rate != null ? currentSalary.pf_employer_rate.toString() : "0.12",
                                 esicContributionMode: (currentSalary.esic_contribution_mode ?? emp.esic_contribution_mode) || "shared",
-                                esicEmployeeRate: currentSalary.esic_employee_rate?.toString() || "0.0075",
-                                esicEmployerRate: currentSalary.esic_employer_rate?.toString() || "0.0325",
+                                esicEmployeeRate: currentSalary.esic_employee_rate != null ? currentSalary.esic_employee_rate.toString() : "0.0075",
+                                esicEmployerRate: currentSalary.esic_employer_rate != null ? currentSalary.esic_employer_rate.toString() : "0.0325",
                                 pfNo: emp.pf_number || "",
                                 uan: emp.uan || "",
                                 pan: emp.pan_number || "",
                                 licDetails: emp.lic_details || "",
+                                esicNumber: emp.esic_number || emp.lic_details || "",
                                 emergencyName: emp.emergency_contact_name || "",
                                 emergencyPhone: emp.emergency_contact_phone || "",
                                 emergencyRelation: emp.emergency_contact_relation || "",
                                 shiftStartTime: emp.shift_start_time ? emp.shift_start_time.substring(0, 5) : "09:30",
                                 shiftEndTime: emp.shift_end_time ? emp.shift_end_time.substring(0, 5) : "18:30",
                                 isRotationalShift: emp.is_rotational_shift ? "Yes" : "No",
-                                halfDayLateMinutes: emp.half_day_late_minutes?.toString() || "60",
-                                ptApplicable: (currentSalary.pt_applicable ?? emp.pt_applicable) ? "Yes" : "No",
-                                effectiveWorkDays: currentSalary.effective_work_days?.toString() || "26",
+                                halfDayLateMinutes: emp.half_day_late_minutes != null ? emp.half_day_late_minutes.toString() : "60",
+                                ptApplicable: (currentSalary.pt_applicable ?? emp.pt_applicable ?? true) ? "Yes" : "No",
+                                effectiveWorkDays: currentSalary.effective_work_days != null ? currentSalary.effective_work_days.toString() : "26",
                             }));
                         } catch (err) {
                             console.error("Failed to fetch employee for editing", err);
@@ -1101,14 +1148,12 @@ function OnboardingForm() {
 
     const buildPayload = () => {
         const empCode = generateEmpCode();
-        const password = "Welcome@123";
 
-        return {
+        const basePayload: Record<string, any> = {
             emp_code: empCode,
             name: formData.name,
             email: formData.email,
             phone: formData.phone || null,
-            password,
             date_of_birth: formData.dob || null,
             gender: formData.gender,
             marital_status: formData.maritalStatus || "unmarried",
@@ -1157,13 +1202,19 @@ function OnboardingForm() {
             shift_end_time: formData.shiftEndTime || null,
             is_rotational_shift: formData.isRotationalShift === "Yes",
             half_day_late_minutes: formData.halfDayLateMinutes ? Number(formData.halfDayLateMinutes) : 60,
-            send_offer_letter: false,
         };
+
+        if (!isEditing) {
+            basePayload.password = "Welcome@123";
+            basePayload.send_offer_letter = false;
+        }
+
+        return basePayload;
     };
 
     /** Validate current step before advancing */
     const handleNextStep = () => {
-        const errors = validateStep(currentStep, formData as Record<string, string>);
+        const errors = validateStep(currentStep, formData as Record<string, string>, isEditing);
         if (Object.keys(errors).length > 0) {
             setFieldErrors(errors);
             return;
@@ -1176,7 +1227,7 @@ function OnboardingForm() {
         // Validate all data-entry steps (0, 1, 2) before submitting
         const allErrors: FieldErrors = {};
         for (let i = 0; i <= 2; i++) {
-            const stepErrors = validateStep(i, formData as Record<string, string>);
+            const stepErrors = validateStep(i, formData as Record<string, string>, isEditing);
             Object.assign(allErrors, stepErrors);
         }
         if (Object.keys(allErrors).length > 0) {
@@ -1184,7 +1235,7 @@ function OnboardingForm() {
             setError("Please fix the validation errors before submitting.");
             // Jump to the first step that has errors
             for (let i = 0; i <= 2; i++) {
-                if (Object.keys(validateStep(i, formData as Record<string, string>)).length > 0) {
+                if (Object.keys(validateStep(i, formData as Record<string, string>, isEditing)).length > 0) {
                     setCurrentStep(i);
                     break;
                 }
@@ -1835,10 +1886,12 @@ function OnboardingForm() {
                         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pt-6">
                             <div>
                                 <h1 className="text-2xl font-black text-slate-900 italic uppercase tracking-tighter underline underline-offset-8 decoration-[#D9F99D] decoration-2">
-                                    Employee Onboarding
+                                    {isEditing ? "Edit Employee Profile" : "Employee Onboarding"}
                                 </h1>
                                 <p className="text-[9px] font-black text-slate-400 mt-4 uppercase tracking-[0.3em]">
-                                    Direct internal entry & candidate self-onboarding review
+                                    {isEditing
+                                        ? `Updating existing record${customEmpCode ? ` • ${customEmpCode}` : ""}`
+                                        : "Direct internal entry & candidate self-onboarding review"}
                                 </p>
                             </div>
 
@@ -2271,6 +2324,12 @@ function OnboardingForm() {
                             </CardHeader>
 
                             <CardContent className="px-0 py-10 min-h-[400px]">
+                                {isEditing && loadingLookups && (
+                                    <div className="mb-8 p-6 bg-indigo-50/70 border border-indigo-100 rounded-2xl flex items-center justify-center gap-3 text-indigo-800">
+                                        <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+                                        <span className="text-xs font-black uppercase tracking-widest">Loading existing employee details...</span>
+                                    </div>
+                                )}
                                 {/* Global error banner */}
                                 {error && (
                                     <div
@@ -2427,6 +2486,7 @@ function OnboardingForm() {
                                                 >
                                                     <option value="unmarried">Unmarried</option>
                                                     <option value="married">Married</option>
+                                                    <option value="other">Other</option>
                                                 </select>
                                                 {fieldErrorEl("maritalStatus")}
                                             </div>
@@ -3234,6 +3294,44 @@ function OnboardingForm() {
                                             </div>
                                         )}
 
+                                        {/* Existing uploaded documents on file when editing */}
+                                        {isEditing && existingDocuments.length > 0 && (
+                                            <div className="space-y-3 p-5 bg-emerald-50/60 rounded-2xl border border-emerald-200/80">
+                                                <div className="flex items-center justify-between">
+                                                    <p className="text-[10px] font-black text-emerald-800 uppercase tracking-widest flex items-center gap-1.5">
+                                                        <FileCheck className="h-4 w-4 text-emerald-600" />
+                                                        Documents Already On File ({existingDocuments.length})
+                                                    </p>
+                                                    <span className="text-[9px] font-bold text-emerald-700">Saved on employee profile</span>
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                    {existingDocuments.map((doc: any) => (
+                                                        <div
+                                                            key={doc.id}
+                                                            className="flex items-center justify-between p-3 bg-white border border-emerald-200/70 rounded-xl gap-2"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="text-[11px] font-bold text-slate-900 truncate">{doc.name}</p>
+                                                                <p className="text-[9px] text-slate-400 uppercase font-bold">
+                                                                    {(doc.type || "document").replace(/_/g, " ")} • {doc.status || "verified"}
+                                                                </p>
+                                                            </div>
+                                                            {doc.file_path && (
+                                                                <a
+                                                                    href={getDocPreviewUrl(doc.file_path)}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
+                                                                >
+                                                                    <Eye className="h-3 w-3" /> View
+                                                                </a>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
                                         {/* Verification Document Slots & Resume (Req 2.3 D) */}
                                         <div className="space-y-4">
                                             <div className="flex items-center justify-between">
@@ -3756,23 +3854,39 @@ function OnboardingForm() {
                                                                 (doc.key === "signed_offer_letter" && (dt.includes("offer") || dt.includes("appointment") || dt.includes("signed") || dt.includes("acceptance"))) ||
                                                                 (doc.key === "resume" && (dt.includes("resume") || dt.includes("cv") || dt.includes("curriculum") || dt.includes("biodata")));
                                                         });
+                                                        const existingMatch = isEditing ? existingDocuments.find((ed: any) => {
+                                                            const n = `${ed.name || ""} ${ed.type || ""}`.toLowerCase();
+                                                            return (
+                                                                (doc.key === "aadhaar" && (n.includes("aadhaar") || n.includes("aadhar") || n.includes("uid"))) ||
+                                                                (doc.key === "pan" && n.includes("pan")) ||
+                                                                (doc.key === "photo" && (n.includes("photo") || n.includes("image") || n.includes("passport"))) ||
+                                                                (doc.key === "passbook_cheque" && (n.includes("passbook") || n.includes("cheque") || (n.includes("bank") && !n.includes("statement")))) ||
+                                                                (doc.key === "education_certificate" && (n.includes("education") || n.includes("degree") || n.includes("qualification") || n.includes("marksheet"))) ||
+                                                                (doc.key === "relieving_letter" && (n.includes("relieving") || n.includes("experience"))) ||
+                                                                (doc.key === "salary_slips" && (n.includes("salary") || n.includes("slip") || n.includes("payslip")) && !n.includes("statement")) ||
+                                                                (doc.key === "bank_statement" && n.includes("statement")) ||
+                                                                (doc.key === "signed_offer_letter" && (n.includes("offer") || n.includes("appointment") || n.includes("signed"))) ||
+                                                                (doc.key === "resume" && (n.includes("resume") || n.includes("cv")))
+                                                            );
+                                                        }) : null;
+                                                        const hasAny = !!up || !!existingMatch;
                                                         return (
                                                             <div key={doc.key} className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200 text-xs shadow-xs">
                                                                 <div className="min-w-0 pr-2">
                                                                     <span className="font-bold text-slate-800 truncate block">
                                                                         {idx + 1}. {doc.shortName} {doc.mandatory ? "*" : "(Optional)"}
                                                                     </span>
-                                                                    {up && up.file?.name && (
+                                                                    {(up?.file?.name || existingMatch?.name) && (
                                                                         <span className="text-[10px] text-slate-400 font-mono truncate block">
-                                                                            {up.file.name}
+                                                                            {up?.file?.name || existingMatch?.name}
                                                                         </span>
                                                                     )}
                                                                 </div>
                                                                 <span className={cn(
                                                                     "text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg shrink-0",
-                                                                    up ? "bg-emerald-100 text-emerald-800" : doc.mandatory ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"
+                                                                    hasAny ? "bg-emerald-100 text-emerald-800" : doc.mandatory ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"
                                                                 )}>
-                                                                    {up ? "Attached" : doc.mandatory ? "Pending" : "Not Provided"}
+                                                                    {up ? "Attached" : existingMatch ? "On File" : doc.mandatory ? "Pending" : "Not Provided"}
                                                                 </span>
                                                             </div>
                                                         );
@@ -3818,11 +3932,11 @@ function OnboardingForm() {
                                     >
                                     {submitting ? (
                                         <>
-                                            <Loader2 className="h-4 w-4 animate-spin" /> Creating...
+                                            <Loader2 className="h-4 w-4 animate-spin" /> {isEditing ? "Updating..." : "Creating..."}
                                         </>
                                     ) : currentStep === steps.length - 1 ? (
                                         <>
-                                            Add Employee <ChevronRight className="h-4 w-4" />
+                                            {isEditing ? "Save Changes" : "Add Employee"} <ChevronRight className="h-4 w-4" />
                                         </>
                                     ) : (
                                         <>
