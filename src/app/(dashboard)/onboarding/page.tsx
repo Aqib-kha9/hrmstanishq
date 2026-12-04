@@ -1003,6 +1003,7 @@ function OnboardingForm() {
         uan: "",
         licDetails: "",
         esicNumber: "",
+        effectiveWorkDays: "26",
     });
 
     // Auto-update sequential employee ID when company changes (Req 2.2)
@@ -1148,6 +1149,8 @@ function OnboardingForm() {
 
     const buildPayload = () => {
         const empCode = generateEmpCode();
+        const matchedCompanyName = companies.find((c) => c.id.toString() === formData.company)?.name;
+        const matchedOfficeName = offices.find((o) => o.id.toString() === formData.location)?.name;
 
         const basePayload: Record<string, any> = {
             emp_code: empCode,
@@ -1168,14 +1171,15 @@ function OnboardingForm() {
             date_of_joining: formData.doj || null,
             office_id: formData.location ? parseInt(formData.location) : null,
             company_id: formData.company ? parseInt(formData.company) : null,
-            company_name: companies.find((c) => c.id.toString() === formData.company)?.name || null,
-            location: offices.find((o) => o.id.toString() === formData.location)?.name || null,
+            ...(matchedCompanyName ? { company_name: matchedCompanyName } : !isEditing ? { company_name: null } : {}),
+            ...(matchedOfficeName ? { location: matchedOfficeName } : !isEditing ? { location: null } : {}),
             fixed_gross: formData.fixedGross ? Number(formData.fixedGross) : 0,
             hra_applicable: formData.hraApplicable !== "No",
             conveyance: Number(formData.conveyance) || 0,
             medical_allowance: Number(formData.medicalAllowance) || 0,
             special_allowance: Number(formData.specialAllowance) || 0,
             performance_allowance: Number(formData.performanceAllowance) || 0,
+            effective_work_days: Number((formData as Record<string, string>).effectiveWorkDays) || 26,
             pf_applicable: formData.pfApplicable === "Yes",
             pf_ceiling: formData.pfCeiling === "Yes",
             pf_employment_date: formData.pfEmploymentDate || null,
