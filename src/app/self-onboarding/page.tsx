@@ -136,6 +136,7 @@ function CandidateOnboardingContent() {
     const [hasDraftChanges, setHasDraftChanges] = useState(false);
     const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
     const [draftMessage, setDraftMessage] = useState<string | null>(null);
+    const [draftError, setDraftError] = useState<string | null>(null);
     const [submittedSuccess, setSubmittedSuccess] = useState(false);
     const [alreadySubmittedView, setAlreadySubmittedView] = useState(false);
     const [declarationAccepted, setDeclarationAccepted] = useState(false);
@@ -220,38 +221,38 @@ function CandidateOnboardingContent() {
                 // Auto-fill invitation details + restore saved draft fields cleanly
                 setFormData((prev) => ({
                     ...prev,
-                    name: draft?.name !== undefined ? String(draft.name) : (inv.candidate_name || prev.name),
-                    dob: draft?.date_of_birth !== undefined ? String(draft.date_of_birth || "") : prev.dob,
+                    name: draft?.name != null ? String(draft.name) : (inv.candidate_name || prev.name),
+                    dob: draft?.date_of_birth != null ? String(draft.date_of_birth) : prev.dob,
                     marital_status: draft?.marital_status || prev.marital_status,
-                    father_or_husband_name: draft?.father_or_husband_name !== undefined ? String(draft.father_or_husband_name || "") : prev.father_or_husband_name,
-                    phone: draft?.phone !== undefined ? String(draft.phone || "") : (inv.phone || prev.phone),
-                    emergency_contact_name: draft?.emergency_contact_name !== undefined ? String(draft.emergency_contact_name || "") : prev.emergency_contact_name,
-                    emergency_contact_phone: draft?.emergency_contact_phone !== undefined ? String(draft.emergency_contact_phone || "") : prev.emergency_contact_phone,
-                    emergency_contact_relation: draft?.emergency_contact_relation !== undefined ? String(draft.emergency_contact_relation || "") : prev.emergency_contact_relation,
-                    address: draft?.address !== undefined ? String(draft.address || "") : prev.address,
+                    father_or_husband_name: draft?.father_or_husband_name != null ? String(draft.father_or_husband_name) : prev.father_or_husband_name,
+                    phone: draft?.phone != null ? String(draft.phone) : (inv.phone || prev.phone),
+                    emergency_contact_name: draft?.emergency_contact_name != null ? String(draft.emergency_contact_name) : prev.emergency_contact_name,
+                    emergency_contact_phone: draft?.emergency_contact_phone != null ? String(draft.emergency_contact_phone) : prev.emergency_contact_phone,
+                    emergency_contact_relation: draft?.emergency_contact_relation != null ? String(draft.emergency_contact_relation) : prev.emergency_contact_relation,
+                    address: draft?.address != null ? String(draft.address) : prev.address,
                     gender: draft?.gender || prev.gender,
-                    aadhaar: draft?.aadhaar_number !== undefined ? String(draft.aadhaar_number || "") : prev.aadhaar,
-                    pan: draft?.pan_number !== undefined ? String(draft.pan_number || "") : prev.pan,
-                    account_holder_name: draft?.account_holder_name !== undefined
-                        ? String(draft.account_holder_name || "")
+                    aadhaar: draft?.aadhaar_number != null ? String(draft.aadhaar_number) : prev.aadhaar,
+                    pan: draft?.pan_number != null ? String(draft.pan_number) : prev.pan,
+                    account_holder_name: draft?.account_holder_name != null
+                        ? String(draft.account_holder_name)
                         : (inv.candidate_name || prev.name),
-                    bank_name: draft?.bank_name !== undefined ? String(draft.bank_name || "") : prev.bank_name,
-                    bank_account_number: draft?.bank_account_number !== undefined ? String(draft.bank_account_number || "") : prev.bank_account_number,
-                    confirm_account_number: draft?.confirm_account_number !== undefined
-                        ? String(draft.confirm_account_number || "")
-                        : (draft?.bank_account_number !== undefined ? String(draft.bank_account_number || "") : prev.confirm_account_number),
-                    ifsc_code: draft?.ifsc_code !== undefined ? String(draft.ifsc_code || "") : prev.ifsc_code,
+                    bank_name: draft?.bank_name != null ? String(draft.bank_name) : prev.bank_name,
+                    bank_account_number: draft?.bank_account_number != null ? String(draft.bank_account_number) : prev.bank_account_number,
+                    confirm_account_number: draft?.confirm_account_number != null
+                        ? String(draft.confirm_account_number)
+                        : (draft?.bank_account_number != null ? String(draft.bank_account_number) : prev.confirm_account_number),
+                    ifsc_code: draft?.ifsc_code != null ? String(draft.ifsc_code) : prev.ifsc_code,
                     payment_mode: draft?.payment_mode || prev.payment_mode,
                     has_existing_pf: draft?.has_existing_pf !== undefined ? Boolean(draft.has_existing_pf) : prev.has_existing_pf,
-                    uan: draft?.uan !== undefined ? String(draft.uan || "") : prev.uan,
-                    prev_pf_number: (draft?.prev_pf_number ?? draft?.pf_number) !== undefined
-                        ? String((draft?.prev_pf_number ?? draft?.pf_number) || "")
+                    uan: draft?.uan != null ? String(draft.uan) : prev.uan,
+                    prev_pf_number: (draft?.prev_pf_number ?? draft?.pf_number) != null
+                        ? String(draft?.prev_pf_number ?? draft?.pf_number)
                         : prev.prev_pf_number,
-                    prev_exit_date: (draft?.prev_exit_date ?? draft?.pf_employment_date) !== undefined
-                        ? String((draft?.prev_exit_date ?? draft?.pf_employment_date) || "")
+                    prev_exit_date: (draft?.prev_exit_date ?? draft?.pf_employment_date) != null
+                        ? String(draft?.prev_exit_date ?? draft?.pf_employment_date)
                         : prev.prev_exit_date,
                     has_existing_esic: draft?.has_existing_esic !== undefined ? Boolean(draft.has_existing_esic) : prev.has_existing_esic,
-                    esic_number: draft?.esic_number !== undefined ? String(draft.esic_number || "") : prev.esic_number,
+                    esic_number: draft?.esic_number != null ? String(draft.esic_number) : prev.esic_number,
                     working_location: inv.office?.name || (inv.office?.address ? `${inv.office.name} - ${inv.office.address}` : "Indore Logistics Hub"),
                     designation: inv.designation || "Executive",
                 }));
@@ -260,7 +261,9 @@ function CandidateOnboardingContent() {
                     if (Array.isArray(draft.uploaded_docs)) {
                         const restoredDocs: Record<string, any> = {};
                         for (const d of draft.uploaded_docs) {
-                            if (d?.type) restoredDocs[d.type] = d;
+                            if (d?.type && (d.file_url || d.file_path)) {
+                                restoredDocs[d.type] = d;
+                            }
                         }
                         setSavedDraftDocs(restoredDocs);
                     }
@@ -282,6 +285,16 @@ function CandidateOnboardingContent() {
         }
         validate();
     }, [token, isHrPreview]);
+
+    useEffect(() => {
+        if (!hasDraftChanges || isLockedReadOnly || submittedSuccess) return;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }, [hasDraftChanges, isLockedReadOnly, submittedSuccess]);
 
     const updateField = (key: string, value: any) => {
         setFormData((prev) => ({ ...prev, [key]: value }));
@@ -564,7 +577,15 @@ function CandidateOnboardingContent() {
     const handleSaveDraft = async ({ silent = false, stepOverride }: { silent?: boolean; stepOverride?: number } = {}) => {
         if (isLockedReadOnly || savingDraft || submitting) return;
         setSavingDraft(true);
+        setDraftError(null);
         if (!silent) setDraftMessage(null);
+        const sentFilesSnapshot: Record<string, { name: string; size: number }> = {};
+        Object.keys(uploadedDocs).forEach((k) => {
+            const item = uploadedDocs[k];
+            if (item?.file) {
+                sentFilesSnapshot[k] = { name: item.file.name, size: item.file.size };
+            }
+        });
         try {
             const payload = buildSubmissionPayload(true, stepOverride);
             const res = await fetch(`${API_BASE}/onboarding/public/draft/${token}`, {
@@ -586,18 +607,21 @@ function CandidateOnboardingContent() {
                 const synced: Record<string, any> = {};
                 const uploadedKeysToClear: string[] = [];
                 for (const d of resData.uploaded_docs) {
-                    if (d?.type) {
+                    if (d?.type && (d.file_url || d.file_path)) {
                         synced[d.type] = d;
-                        if (d.file_url || d.file_path) {
-                            uploadedKeysToClear.push(d.type);
-                        }
+                        uploadedKeysToClear.push(d.type);
                     }
                 }
                 setSavedDraftDocs(synced);
                 if (uploadedKeysToClear.length > 0) {
                     setUploadedDocs((prev) => {
                         const next = { ...prev };
-                        uploadedKeysToClear.forEach((k) => delete next[k]);
+                        uploadedKeysToClear.forEach((k) => {
+                            const snap = sentFilesSnapshot[k];
+                            if (snap && next[k]?.file?.name === snap.name && next[k]?.file?.size === snap.size) {
+                                delete next[k];
+                            }
+                        });
                         return next;
                     });
                 }
@@ -612,8 +636,10 @@ function CandidateOnboardingContent() {
             }
         } catch (err: any) {
             console.error("Save draft failed:", err);
+            const msg = err.message || "Could not save draft. Please try again.";
+            setDraftError(msg);
             if (!silent) {
-                alert(err.message || "Could not save draft. Please try again.");
+                alert(msg);
             }
         } finally {
             setSavingDraft(false);
@@ -641,6 +667,14 @@ function CandidateOnboardingContent() {
 
     const handleSubmit = async () => {
         if (isHrPreview) return;
+        for (const stepIdx of [0, 1, 2]) {
+            if (!validateStep(stepIdx)) {
+                setCurrentStep(stepIdx);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                alert(`Please complete all mandatory details on ${steps[stepIdx].label} before final submission.`);
+                return;
+            }
+        }
         if (!declarationAccepted) {
             alert("Please read and accept the declaration checkbox before submitting.");
             return;
@@ -838,6 +872,23 @@ function CandidateOnboardingContent() {
                         <Badge className="bg-white text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase shrink-0">
                             {isSubmittedLocked ? "Final Submitted" : "Draft / Pending"}
                         </Badge>
+                    </div>
+                )}
+
+                {/* Draft Save Error Banner */}
+                {draftError && (
+                    <div className="px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                            <span className="font-semibold">{draftError}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setDraftError(null)}
+                            className="text-rose-700 hover:text-rose-900 text-xs font-bold"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
                     </div>
                 )}
 
@@ -1789,38 +1840,40 @@ function CandidateOnboardingContent() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Full Name (as per Aadhaar)</span>
-                                        <span className="font-black text-slate-900">{formData.name}</span>
+                                        <span className="font-black text-slate-900">{formData.name || "Not Entered"}</span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">DOB / Gender</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.dob} • {formData.gender.toUpperCase()}
+                                            {formData.dob || "Not Entered"} • {formData.gender.toUpperCase()}
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Marital Status & Guardian</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.marital_status.toUpperCase()} • Guardian: {formData.father_or_husband_name}
+                                            {formData.marital_status.toUpperCase()} • Guardian: {formData.father_or_husband_name || "Not Entered"}
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Mobile & Registered Email</span>
-                                        <span className="font-bold text-slate-800">{formData.phone} • {invitation?.email}</span>
+                                        <span className="font-bold text-slate-800">{formData.phone || "Not Entered"} • {invitation?.email}</span>
                                     </div>
                                     <div className="sm:col-span-2">
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Address (as per Aadhaar)</span>
-                                        <span className="font-medium text-slate-800">{formData.address}</span>
+                                        <span className="font-medium text-slate-800">{formData.address || "Not Entered"}</span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Aadhaar & PAN</span>
                                         <span className="font-bold text-slate-800">
-                                            UID: {formData.aadhaar} • PAN: {formData.pan || "N/A (Optional)"}
+                                            UID: {formData.aadhaar || "Not Entered"} • PAN: {formData.pan || "N/A (Optional)"}
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Emergency Contact</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.emergency_contact_name} ({formData.emergency_contact_relation}) • {formData.emergency_contact_phone}
+                                            {formData.emergency_contact_name
+                                                ? `${formData.emergency_contact_name} (${formData.emergency_contact_relation || "N/A"}) • ${formData.emergency_contact_phone || "N/A"}`
+                                                : "Not Entered"}
                                         </span>
                                     </div>
                                 </div>
@@ -1852,18 +1905,18 @@ function CandidateOnboardingContent() {
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Salary Bank & Mode</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.bank_name} (Direct Bank Transfer)
+                                            {formData.bank_name || "Not Entered"} (Direct Bank Transfer)
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Account Holder & Number</span>
                                         <span className="font-mono font-bold text-slate-800">
-                                            {formData.account_holder_name} • ••••••••{formData.bank_account_number.slice(-4)}
+                                            {formData.account_holder_name || "Not Entered"} • {formData.bank_account_number ? `••••••••${formData.bank_account_number.slice(-4)}` : "Not Entered"}
                                         </span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">Bank IFSC Code</span>
-                                        <span className="font-mono font-bold text-slate-800">{formData.ifsc_code}</span>
+                                        <span className="font-mono font-bold text-slate-800">{formData.ifsc_code || "Not Entered"}</span>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">EPFO / UAN Status</span>
@@ -1874,7 +1927,7 @@ function CandidateOnboardingContent() {
                                     <div>
                                         <span className="text-slate-400 font-bold uppercase text-[9px] block">ESIC Declaration</span>
                                         <span className="font-bold text-slate-800">
-                                            {formData.has_existing_esic ? `Existing IP: ${formData.esic_number}` : "First-Time Registrant (Subject to Wage Slabs)"}
+                                            {formData.has_existing_esic ? `Existing IP: ${formData.esic_number || "Not Provided"}` : "First-Time Registrant (Subject to Wage Slabs)"}
                                         </span>
                                     </div>
                                 </div>

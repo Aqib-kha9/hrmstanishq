@@ -758,7 +758,7 @@ function OnboardingForm() {
     const fetchInvitations = async () => {
         setInvitationsLoading(true);
         try {
-            const res: any = await apiGet("/onboarding/invitations");
+            const res: any = await apiGet("/onboarding/invitations?limit=100");
             let list: any[] = [];
             if (Array.isArray(res)) {
                 list = res;
@@ -2076,7 +2076,7 @@ function OnboardingForm() {
                                                         </div>
                                                         <div>
                                                             <div className="flex items-center flex-wrap gap-2">
-                                                                <h4 className="font-black text-sm text-slate-900">{inv.candidate_name || inv.email}</h4>
+                                                                <h4 className="font-black text-sm text-slate-900">{inv.candidate_name || inv.submitted_data?.name || inv.email}</h4>
                                                                 <Badge
                                                                     className={cn(
                                                                         "text-[9px] font-bold uppercase",
@@ -2095,7 +2095,7 @@ function OnboardingForm() {
                                                                     </Badge>
                                                                 )}
                                                             </div>
-                                                            <p className="text-xs text-slate-500 font-medium mt-0.5">{inv.email} {inv.phone && `• ${inv.phone}`} {inv.department && `• Dept: ${inv.department}`}</p>
+                                                            <p className="text-xs text-slate-500 font-medium mt-0.5">{inv.email} {(inv.phone || inv.submitted_data?.phone) && `• ${inv.phone || inv.submitted_data?.phone}`} {inv.department && `• Dept: ${inv.department}`}</p>
                                                             <p className="text-[10px] text-slate-400 mt-0.5">
                                                                 Expires: {new Date(inv.expires_at).toLocaleDateString()}
                                                                 {hasDraft && inv.submitted_data?.draft_saved_at && (
