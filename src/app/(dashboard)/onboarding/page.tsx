@@ -363,6 +363,12 @@ const validateField = (id: string, value: string): string | null => {
         case "uan":
             if (v && !UAN_RE.test(v.replace(/\s/g, ""))) return "UAN must be exactly 12 digits (e.g. 101234567890)";
             return null;
+        case "esicNumber":
+            if (v && v.length > 50) return "ESIC IP number must be under 50 characters";
+            return null;
+        case "effectiveWorkDays":
+            if (v && (isNaN(Number(v)) || Number(v) < 1 || Number(v) > 31)) return "Work days must be between 1 and 31";
+            return null;
         case "licDetails":
             if (v && v.length > 100) return "LIC details must be under 100 characters";
             return null;
@@ -579,7 +585,7 @@ function OnboardingForm() {
                                 uan: emp.uan || "",
                                 pan: emp.pan_number || "",
                                 licDetails: emp.lic_details || "",
-                                esicNumber: emp.esic_number || emp.lic_details || "",
+                                esicNumber: emp.esic_number || "",
                                 emergencyName: emp.emergency_contact_name || "",
                                 emergencyPhone: emp.emergency_contact_phone || "",
                                 emergencyRelation: emp.emergency_contact_relation || "",
@@ -653,6 +659,7 @@ function OnboardingForm() {
         working_location: "",
         designation: "Executive",
         department: "Operations",
+        hr_manager: "",
         role: "EMPLOYEE",
         date_of_joining: new Date().toISOString().split("T")[0],
 
@@ -662,6 +669,7 @@ function OnboardingForm() {
         medical_allowance: "0",
         special_allowance: "0",
         performance_allowance: "0",
+        effective_work_days: "26",
         bankName: "",
         accountNo: "",
         ifsc: "",
@@ -678,7 +686,7 @@ function OnboardingForm() {
         esic_employee_rate: "0.0075",
         esic_employer_rate: "0.0325",
         pt_applicable: "Yes",
-        pf_number: "PF/IND/001",
+        pf_number: "",
         uan: "",
         esic_number: "",
         lic_details: "",
@@ -842,6 +850,7 @@ function OnboardingForm() {
                 emergency_contact_relation: approvalOverrides.emergencyRelation || undefined,
                 designation: approvalOverrides.designation || undefined,
                 department: approvalOverrides.department || undefined,
+                hr_manager: approvalOverrides.hr_manager || undefined,
                 role: approvalOverrides.role || undefined,
                 company_id: approvalOverrides.company_id ? Number(approvalOverrides.company_id) : undefined,
                 office_id: approvalOverrides.office_id ? Number(approvalOverrides.office_id) : undefined,
@@ -852,6 +861,7 @@ function OnboardingForm() {
                 medical_allowance: Number(approvalOverrides.medical_allowance) || 0,
                 special_allowance: Number(approvalOverrides.special_allowance) || 0,
                 performance_allowance: Number(approvalOverrides.performance_allowance) || 0,
+                effective_work_days: Number(approvalOverrides.effective_work_days) || 26,
                 payment_mode: approvalOverrides.paymentMode || undefined,
                 bank_name: approvalOverrides.bankName || undefined,
                 bank_account_number: approvalOverrides.accountNo || undefined,
@@ -860,11 +870,16 @@ function OnboardingForm() {
                 pf_ceiling: approvalOverrides.pf_ceiling === "Yes",
                 pf_employment_date: approvalOverrides.pf_employment_date || undefined,
                 pf_contribution_mode: approvalOverrides.pf_contribution_mode,
+                pf_employee_rate: parseFloat(approvalOverrides.pf_employee_rate) || 0.12,
+                pf_employer_rate: parseFloat(approvalOverrides.pf_employer_rate) || 0.12,
                 pf_number: approvalOverrides.pf_number || undefined,
                 uan: approvalOverrides.uan || undefined,
                 esic_applicable: approvalOverrides.esic_applicable === "Yes",
                 esic_contribution_mode: approvalOverrides.esic_contribution_mode,
+                esic_employee_rate: parseFloat(approvalOverrides.esic_employee_rate) || 0.0075,
+                esic_employer_rate: parseFloat(approvalOverrides.esic_employer_rate) || 0.0325,
                 esic_number: approvalOverrides.esic_number || undefined,
+                lic_details: approvalOverrides.lic_details || undefined,
                 pt_applicable: approvalOverrides.pt_applicable === "Yes",
                 shift_start_time: approvalOverrides.shift_start_time || undefined,
                 shift_end_time: approvalOverrides.shift_end_time || undefined,
@@ -1190,8 +1205,8 @@ function OnboardingForm() {
             pf_employer_rate: parseFloat(formData.pfEmployerRate) || 0.12,
             esic_applicable: formData.esicApplicable === "Yes",
             esic_contribution_mode: formData.esicContributionMode,
-            esic_number: formData.esicNumber || formData.licDetails || null,
-            lic_details: formData.licDetails || formData.esicNumber || null,
+            esic_number: formData.esicNumber || null,
+            lic_details: formData.licDetails || null,
             esic_employee_rate: parseFloat(formData.esicEmployeeRate) || 0.0075,
             esic_employer_rate: parseFloat(formData.esicEmployerRate) || 0.0325,
             pt_applicable: formData.ptApplicable === "Yes",
@@ -1257,7 +1272,7 @@ function OnboardingForm() {
             
             if (isEditing) {
                 result = await apiPatch<any>(`/employees/${editId}`, payload);
-                try { await apiPut(`/employees/${editId}/salary`, payload); } catch (e) { console.warn("Salary update error:", e); }
+                await apiPut(`/employees/${editId}/salary`, payload);
                 try { await apiPatch(`/employees/${editId}/role`, { role: payload.role }); } catch (e) { console.warn("Role update error:", e); }
             } else {
                 result = await apiPost<{ emp_code: string; name: string; email: string; id: number }>("/auth/register", payload);
@@ -1281,8 +1296,9 @@ function OnboardingForm() {
                     return "other";
                 };
 
-                // Build per-file type array (JSON) so backend assigns correct type to each file
+                // Build per-file type and display name arrays (JSON) so backend assigns accurate category & label
                 const types: string[] = [];
+                const names: string[] = [];
                 for (let i = 0; i < uploadedFiles.length; i++) {
                     const entry = uploadedFiles[i];
                     formDataUpload.append("files", entry.file);
@@ -1290,8 +1306,19 @@ function OnboardingForm() {
                         ? entry.docType.toLowerCase()
                         : typeByFilename(entry.file.name);
                     types.push(docType);
+                    const matchedDef = SOW_ONBOARDING_DOCUMENTS.find(
+                        (d) => d.title === entry.docType || d.shortName === entry.docType
+                    );
+                    const label = matchedDef
+                        ? matchedDef.shortName
+                        : (entry.docType && entry.docType !== "other" ? entry.docType : "");
+                    const displayName = label && !entry.file.name.toLowerCase().includes(label.toLowerCase())
+                        ? `${label} — ${entry.file.name}`
+                        : entry.file.name;
+                    names.push(displayName.slice(0, 200));
                 }
                 formDataUpload.append("types", JSON.stringify(types));
+                formDataUpload.append("names", JSON.stringify(names));
 
                 try {
                     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1";
@@ -1302,10 +1329,13 @@ function OnboardingForm() {
                     });
                     if (!uploadRes.ok) {
                         const errBody = await uploadRes.json().catch(() => ({}));
-                        console.warn("Document upload failed:", uploadRes.status, errBody.message || uploadRes.statusText);
+                        const uploadMsg = errBody.message || uploadRes.statusText || "Upload failed";
+                        console.warn("Document upload failed:", uploadRes.status, uploadMsg);
+                        alert(`Employee details saved, but document upload failed: ${uploadMsg}`);
                     }
                 } catch (uploadErr) {
                     console.warn("Document upload failed (non-fatal):", uploadErr);
+                    alert("Employee details saved, but some documents could not be uploaded. You can re-upload them from Edit Profile.");
                 }
             }
 
@@ -2087,6 +2117,7 @@ function OnboardingForm() {
                                                                         working_location: sub.working_location || inv.office?.name || "",
                                                                         designation: sub.designation || inv.designation || "Executive",
                                                                         department: sub.department || inv.department || "Operations",
+                                                                        hr_manager: sub.hr_manager || "",
                                                                         role: "EMPLOYEE",
                                                                         company_id: (inv.company_id || sub.company_id || (companies[0]?.id?.toString()) || "").toString(),
                                                                         office_id: (inv.office_id || sub.office_id || (offices[0]?.id?.toString()) || "").toString(),
@@ -2098,6 +2129,7 @@ function OnboardingForm() {
                                                                         medical_allowance: sub.medical_allowance?.toString() || "0",
                                                                         special_allowance: sub.special_allowance?.toString() || "0",
                                                                         performance_allowance: sub.performance_allowance?.toString() || "0",
+                                                                        effective_work_days: sub.effective_work_days?.toString() || "26",
 
                                                                         pf_applicable: sub.pf_applicable !== false ? "Yes" : "No",
                                                                         pf_ceiling: sub.pf_ceiling ? "Yes" : "No",
@@ -2110,7 +2142,7 @@ function OnboardingForm() {
                                                                         esic_employee_rate: "0.0075",
                                                                         esic_employer_rate: "0.0325",
                                                                         pt_applicable: "Yes",
-                                                                        pf_number: sub.pf_number || "PF/IND/001",
+                                                                        pf_number: sub.pf_number || "",
                                                                         uan: sub.uan || "",
                                                                         esic_number: sub.esic_number || "",
                                                                         lic_details: "",
@@ -3158,10 +3190,39 @@ function OnboardingForm() {
                                             </div>
                                             <div className="space-y-3">
                                                 <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                    Effective Work Days / Month
+                                                </Label>
+                                                <Input
+                                                    type="number"
+                                                    min="1"
+                                                    max="31"
+                                                    placeholder="26"
+                                                    className={inputClass("effectiveWorkDays", "h-12 bg-slate-50 border-none rounded-xl px-5 font-black text-xs uppercase tracking-widest")}
+                                                    value={(formData as Record<string, string>).effectiveWorkDays || "26"}
+                                                    onChange={(e) => updateField("effectiveWorkDays", e.target.value)}
+                                                    onBlur={() => handleBlur("effectiveWorkDays")}
+                                                />
+                                                {fieldErrorEl("effectiveWorkDays")}
+                                            </div>
+                                            <div className="space-y-3">
+                                                <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
                                                     ESIC IP / Registration Number (Optional)
                                                 </Label>
                                                 <Input
                                                     placeholder="e.g. ESIC IP: 1234567890 (Optional)"
+                                                    className={inputClass("esicNumber", "h-12 bg-slate-50 border-none rounded-xl px-5 font-black text-xs uppercase tracking-widest")}
+                                                    value={formData.esicNumber}
+                                                    onChange={(e) => updateField("esicNumber", e.target.value)}
+                                                    onBlur={() => handleBlur("esicNumber")}
+                                                />
+                                                {fieldErrorEl("esicNumber")}
+                                            </div>
+                                            <div className="space-y-3">
+                                                <Label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                    LIC / Insurance Policy Details (Optional)
+                                                </Label>
+                                                <Input
+                                                    placeholder="e.g. LIC Policy No / Notes (Optional)"
                                                     className={inputClass("licDetails", "h-12 bg-slate-50 border-none rounded-xl px-5 font-black text-xs uppercase tracking-widest")}
                                                     value={formData.licDetails}
                                                     onChange={(e) => updateField("licDetails", e.target.value)}
@@ -4200,6 +4261,12 @@ function OnboardingForm() {
                                             {approvalOverrides.emergencyPhone && ` • Phone: ${approvalOverrides.emergencyPhone}`}
                                         </span>
                                     </div>
+                                    {reviewCandidate.submitted_data?.account_holder_name && (
+                                        <div className="md:col-span-2">
+                                            <span className="text-slate-400 font-bold uppercase text-[9px] block">Bank Account Holder Name (Submitted)</span>
+                                            <span className="font-bold text-slate-800">{reviewCandidate.submitted_data.account_holder_name}</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Uploaded Documents (Req 2.3 D - 8 Documents Support) */}
@@ -4327,7 +4394,7 @@ function OnboardingForm() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                     <div>
                                         <Label className="text-[10px] font-bold text-slate-600 mb-1 block">System Role *</Label>
                                         <select
@@ -4335,10 +4402,21 @@ function OnboardingForm() {
                                             onChange={(e) => setApprovalOverrides(a => ({ ...a, role: e.target.value }))}
                                             className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs font-bold text-slate-800 outline-none"
                                         >
-                                            <option value="EMPLOYEE">Staff Employee</option>
-                                            <option value="MANAGER">Team Manager</option>
-                                            <option value="HR">HR Manager</option>
+                                            {availableRoles.map((r) => (
+                                                <option key={r.name} value={r.name}>
+                                                    {r.name.replace(/_/g, " ")}
+                                                </option>
+                                            ))}
                                         </select>
+                                    </div>
+                                    <div>
+                                        <Label className="text-[10px] font-bold text-slate-600 mb-1 block">HR / Reporting Manager</Label>
+                                        <Input
+                                            value={approvalOverrides.hr_manager}
+                                            onChange={(e) => setApprovalOverrides(a => ({ ...a, hr_manager: e.target.value }))}
+                                            placeholder="e.g. Rahul Sharma"
+                                            className="h-10 rounded-xl bg-slate-50 font-bold text-xs"
+                                        />
                                     </div>
                                     <div>
                                         <Label className="text-[10px] font-bold text-indigo-700 mb-1 flex items-center justify-between">

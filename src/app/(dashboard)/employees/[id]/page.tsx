@@ -203,7 +203,7 @@ const getDocumentUrl = (filePath?: string): string => {
     if (filePath.startsWith("http://") || filePath.startsWith("https://") || filePath.startsWith("data:")) {
         return filePath;
     }
-    const backendBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000")
+    const backendBase = (process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1")
         .replace(/\/api\/v1\/?$/, "")
         .replace(/\/+$/, "");
     const clean = filePath.startsWith("/") ? filePath : `/${filePath}`;
@@ -267,26 +267,38 @@ function computeSalaryMetrics(
         ...(other > 0 ? [{ component: "Other Allowances", amount: other, description: "Flexible balancing allowance" }] : []),
     ];
 
-    // 2. Statutory Employee Deductions
+    // 2. Statutory Employee Deductions (respecting pf_contribution_mode & esic_contribution_mode)
     const pfApplicable = Boolean(salary?.pf_applicable ?? rawEmp?.pf_applicable);
     const pfCeiling = Boolean(salary?.pf_ceiling ?? rawEmp?.pf_ceiling);
+    const pfMode = (salary?.pf_contribution_mode ?? rawEmp?.pf_contribution_mode ?? "shared").toLowerCase();
     const pfEmployeeRate = Number(salary?.pf_employee_rate ?? 0.12);
 
     let pfEmployee = 0;
     let pfNote = "Exempt / Opted out";
     if (pfApplicable) {
         const pfWage = pfCeiling ? Math.min(basic, 15000) : basic;
-        pfEmployee = Math.round(pfWage * pfEmployeeRate);
-        pfNote = pfCeiling ? "12% of Basic (Statutory cap ₹15,000)" : "12% of actual Basic";
+        if (pfMode === "shared" || pfMode === "employee_only") {
+            pfEmployee = Math.round(pfWage * pfEmployeeRate);
+            pfNote = pfCeiling
+                ? `${(pfEmployeeRate * 100).toFixed(0)}% of Basic (Cap ₹15,000 • ${pfMode.replace("_", " ")})`
+                : `${(pfEmployeeRate * 100).toFixed(0)}% of actual Basic (${pfMode.replace("_", " ")})`;
+        } else {
+            pfNote = pfMode === "employer_only" ? "Employer Only (₹0 employee deduction)" : "Contribution Mode: None";
+        }
     }
 
     const esicApplicable = Boolean(salary?.esic_applicable ?? rawEmp?.esic_applicable);
+    const esicMode = (salary?.esic_contribution_mode ?? rawEmp?.esic_contribution_mode ?? "shared").toLowerCase();
     const esicEmployeeRate = Number(salary?.esic_employee_rate ?? 0.0075);
     let esicEmployee = 0;
     let esicNote = "Not applicable (Gross > ₹21,000)";
     if (esicApplicable && gross <= 21000) {
-        esicEmployee = Math.ceil(gross * esicEmployeeRate);
-        esicNote = "0.75% of Gross (Statutory ceiling ₹21,000)";
+        if (esicMode === "shared" || esicMode === "employee_only") {
+            esicEmployee = Math.ceil(gross * esicEmployeeRate);
+            esicNote = `${(esicEmployeeRate * 100).toFixed(2)}% of Gross (Ceiling ₹21,000 • ${esicMode.replace("_", " ")})`;
+        } else {
+            esicNote = esicMode === "employer_only" ? "Employer Only (₹0 employee deduction)" : "Contribution Mode: None";
+        }
     } else if (esicApplicable && gross > 21000) {
         esicNote = "Exempt: Gross exceeds ₹21,000 threshold";
     }
@@ -300,14 +312,23 @@ function computeSalaryMetrics(
     }
 
     const deductions = [
-        { component: "Provident Fund (EPF - Employee)", amount: pfEmployee, rate: pfApplicable ? "12%" : "0%", note: pfNote },
-        { component: "Employee State Insurance (ESIC)", amount: esicEmployee, rate: (esicApplicable && gross <= 21000) ? "0.75%" : "0%", note: esicNote },
+        {
+            component: "Provident Fund (EPF - Employee)",
+            amount: pfEmployee,
+            rate: pfApplicable && (pfMode === "shared" || pfMode === "employee_only") ? `${(pfEmployeeRate * 100).toFixed(0)}%` : "0%",
+            note: pfNote,
+        },
+        {
+            component: "Employee State Insurance (ESIC)",
+            amount: esicEmployee,
+            rate: esicApplicable && gross <= 21000 && (esicMode === "shared" || esicMode === "employee_only") ? `${(esicEmployeeRate * 100).toFixed(2)}%` : "0%",
+            note: esicNote,
+        },
         { component: "Professional Tax (PT)", amount: ptAmount, rate: "Flat", note: ptNote },
     ];
 
     const totalDeductions = pfEmployee + esicEmployee + ptAmount;
     const netTakeHomeMonthly = Math.max(0, gross - totalDeductions);
-    const annualCtc = gross * 12;
     const netTakeHomeAnnual = netTakeHomeMonthly * 12;
 
     // 3. Employer Statutory Contributions (CTC Inclusions)
@@ -316,42 +337,70 @@ function computeSalaryMetrics(
     let pfEmployerNote = "Not applicable";
     if (pfApplicable) {
         const pfWage = pfCeiling ? Math.min(basic, 15000) : basic;
-        pfEmployer = Math.round(pfWage * pfEmployerRate);
-        const epsShare = Math.min(1250, Math.round(pfWage * 0.0833));
-        const epfShare = pfEmployer - epsShare;
-        pfEmployerNote = `EPS: ₹${epsShare.toLocaleString("en-IN")} (8.33%) + EPF: ₹${epfShare.toLocaleString("en-IN")} (3.67%)`;
+        if (pfMode === "shared" || pfMode === "employer_only") {
+            pfEmployer = Math.round(pfWage * pfEmployerRate);
+            const epsShare = Math.min(1250, Math.round(pfWage * 0.0833));
+            const epfShare = pfEmployer - epsShare;
+            pfEmployerNote = `EPS: ₹${epsShare.toLocaleString("en-IN")} (8.33%) + EPF: ₹${epfShare.toLocaleString("en-IN")} (3.67%)`;
+        } else {
+            pfEmployerNote = pfMode === "employee_only" ? "Employee Only (₹0 employer share)" : "Contribution Mode: None";
+        }
     }
 
     const esicEmployerRate = Number(salary?.esic_employer_rate ?? 0.0325);
     let esicEmployer = 0;
     let esicEmployerNote = "Not applicable";
     if (esicApplicable && gross <= 21000) {
-        esicEmployer = Math.ceil(gross * esicEmployerRate);
-        esicEmployerNote = "3.25% of Gross (Employer Contribution)";
+        if (esicMode === "shared" || esicMode === "employer_only") {
+            esicEmployer = Math.ceil(gross * esicEmployerRate);
+            esicEmployerNote = `${(esicEmployerRate * 100).toFixed(2)}% of Gross (Employer Contribution)`;
+        } else {
+            esicEmployerNote = esicMode === "employee_only" ? "Employee Only (₹0 employer share)" : "Contribution Mode: None";
+        }
     }
 
     const employerContributions = [
-        { component: "Employer Provident Fund (PF / EPS)", amount: pfEmployer, rate: pfApplicable ? "12%" : "0%", note: pfEmployerNote },
-        ...(esicApplicable && gross <= 21000 ? [{ component: "Employer ESIC Contribution", amount: esicEmployer, rate: "3.25%", note: esicEmployerNote }] : []),
+        {
+            component: "Employer Provident Fund (PF / EPS)",
+            amount: pfEmployer,
+            rate: pfApplicable && (pfMode === "shared" || pfMode === "employer_only") ? `${(pfEmployerRate * 100).toFixed(0)}%` : "0%",
+            note: pfEmployerNote,
+        },
+        ...(esicApplicable && gross <= 21000 && (esicMode === "shared" || esicMode === "employer_only")
+            ? [{ component: "Employer ESIC Contribution", amount: esicEmployer, rate: `${(esicEmployerRate * 100).toFixed(2)}%`, note: esicEmployerNote }]
+            : []),
     ];
 
     const totalEmployerCost = pfEmployer + esicEmployer;
+    const savedAnnualCtc = Number(salary?.annual_ctc ?? (rawEmp as any)?.annual_ctc ?? 0);
+    const annualCtc = savedAnnualCtc > 0 ? savedAnnualCtc : (gross + totalEmployerCost) * 12;
+    const effectiveWorkDays = Number(salary?.effective_work_days ?? 26);
 
     const complianceBadges = [
         {
+            label: "HRA",
+            active: hraApplicable,
+            detail: hraApplicable ? "40% of Basic" : "Exempt / Disabled",
+        },
+        {
             label: "Provident Fund (PF)",
-            active: pfApplicable,
-            detail: pfApplicable ? (pfCeiling ? "Statutory Capped (₹15k)" : "Full Basic Contributed") : "Exempt / Opt-out",
+            active: pfApplicable && pfMode !== "none",
+            detail: pfApplicable ? `${pfCeiling ? "Cap ₹15k" : "Full Basic"} • ${pfMode.replace("_", " ")}` : "Exempt / Opt-out",
         },
         {
             label: "ESIC Medical",
-            active: esicApplicable && gross <= 21000,
-            detail: gross <= 21000 && esicApplicable ? "Active (Gross ≤ ₹21k)" : (gross > 21000 ? "Exempt (> ₹21k Gross)" : "Not Applicable"),
+            active: esicApplicable && gross <= 21000 && esicMode !== "none",
+            detail: gross <= 21000 && esicApplicable ? `Active • ${esicMode.replace("_", " ")}` : (gross > 21000 ? "Exempt (> ₹21k Gross)" : "Not Applicable"),
         },
         {
             label: "Professional Tax (PT)",
             active: ptApplicable && gross >= 10000,
             detail: ptApplicable && gross >= 10000 ? "₹200 / Month Standard" : "Exempt",
+        },
+        {
+            label: "Work Days / Month",
+            active: true,
+            detail: `${effectiveWorkDays} days (LOP divisor)`,
         },
     ];
 
@@ -983,7 +1032,13 @@ export default function EmployeeProfilePage() {
                                 <div>
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Shift Schedule & Rotation</span>
                                     <p className="text-xs font-bold text-slate-800">
-                                        {rawEmployee?.shift_start_time ? rawEmployee.shift_start_time.slice(0, 5) : "09:30"} - {rawEmployee?.shift_end_time ? rawEmployee.shift_end_time.slice(0, 5) : "18:30"} • {rawEmployee?.is_rotational_shift ? <span className="text-purple-600 font-black">Rotational Roster</span> : <span className="text-slate-500 font-bold">Fixed Shift</span>}
+                                        {rawEmployee?.shift_start_time ? rawEmployee.shift_start_time.slice(0, 5) : "09:30"} - {rawEmployee?.shift_end_time ? rawEmployee.shift_end_time.slice(0, 5) : "18:30"} • {rawEmployee?.is_rotational_shift ? <span className="text-purple-600 font-black">Rotational Roster</span> : <span className="text-slate-500 font-bold">Fixed Shift</span>} • Half-day &gt; {rawEmployee?.half_day_late_minutes ?? 60}m
+                                    </p>
+                                </div>
+                                <div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">HR / Reporting Manager</span>
+                                    <p className="text-xs font-bold text-slate-800 uppercase">
+                                        {rawEmployee?.hr_manager || <span className="text-slate-400 font-normal italic normal-case">Not Assigned</span>}
                                     </p>
                                 </div>
                                 <div>
@@ -1061,7 +1116,13 @@ export default function EmployeeProfilePage() {
                                 <div>
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">ESIC IP / Insured Person</span>
                                     <p className="text-xs font-mono font-bold text-slate-900">
-                                        {rawEmployee?.esic_number || rawEmployee?.lic_details || (rawEmployee?.esic_applicable ? "Applicable" : <span className="text-slate-400 font-normal italic font-sans">Not Applicable</span>)}
+                                        {rawEmployee?.esic_number || (rawEmployee?.esic_applicable ? "Applicable (Pending IP)" : <span className="text-slate-400 font-normal italic font-sans">Not Applicable</span>)}
+                                    </p>
+                                </div>
+                                <div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">LIC / Insurance Policy</span>
+                                    <p className="text-xs font-bold text-slate-900">
+                                        {rawEmployee?.lic_details || <span className="text-slate-400 font-normal italic">None</span>}
                                     </p>
                                 </div>
                                 <div>
