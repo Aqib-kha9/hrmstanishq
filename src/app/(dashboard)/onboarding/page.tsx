@@ -348,7 +348,7 @@ const validateField = (id: string, value: string): string | null => {
             return null;
         case "ifsc":
             if (!v) return "IFSC code is required";
-            if (v.replace(/\s/g, "").length > 15) return "IFSC code must be 15 characters or less";
+            if (v.replace(/\s/g, "").length > 50) return "IFSC code must be 50 characters or less";
             return null;
         case "pfEmployeeRate":
         case "pfEmployerRate":

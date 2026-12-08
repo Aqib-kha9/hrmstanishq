@@ -374,8 +374,8 @@ function CandidateOnboardingContent() {
             const cleanIfsc = formData.ifsc_code.toUpperCase().replace(/\s/g, "");
             if (!cleanIfsc) {
                 errors.ifsc_code = "IFSC code is required";
-            } else if (cleanIfsc.length > 15) {
-                errors.ifsc_code = "IFSC code must be 15 characters or less";
+            } else if (cleanIfsc.length > 50) {
+                errors.ifsc_code = "IFSC code must be 50 characters or less";
             }
 
             // Section 2: Statutory EPFO & ESIC Declarations (UAN is completely optional; validate format only if entered)
@@ -1110,7 +1110,7 @@ function CandidateOnboardingContent() {
                                         onChange={(e) => updateField("ifsc_code", e.target.value.toUpperCase().replace(/\s/g, ""))}
                                         className="h-11 rounded-xl bg-slate-50 mt-1 font-mono uppercase font-bold text-xs"
                                         placeholder="e.g. HDFC0001234"
-                                        maxLength={15}
+                                        maxLength={50}
                                     />
                                     {fieldErrors.ifsc_code && <p className="text-xs text-rose-500 mt-1">{fieldErrors.ifsc_code}</p>}
                                     <p className="text-[10px] text-slate-400 mt-1">
