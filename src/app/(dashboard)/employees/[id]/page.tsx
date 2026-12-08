@@ -45,7 +45,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { cn, resolveBackendUploadUrl } from "@/lib/utils";
 import { apiGet, apiDelete, apiPatch } from "@/lib/api-client";
 import { toFrontendEmployee, type BackendEmployee, type FrontendEmployee } from "@/lib/transform";
 import { EmployeeIdCardModal } from "@/components/EmployeeIdCardModal";
@@ -198,17 +198,7 @@ const formatDocType = (type: string): string => {
     return map[type.toLowerCase()] || type.replace(/_/g, " ").toUpperCase();
 };
 
-const getDocumentUrl = (filePath?: string): string => {
-    if (!filePath) return "";
-    if (filePath.startsWith("http://") || filePath.startsWith("https://") || filePath.startsWith("data:")) {
-        return filePath;
-    }
-    const backendBase = (process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1")
-        .replace(/\/api\/v1\/?$/, "")
-        .replace(/\/+$/, "");
-    const clean = filePath.startsWith("/") ? filePath : `/${filePath}`;
-    return `${backendBase}${clean}`;
-};
+const getDocumentUrl = (filePath?: string): string => resolveBackendUploadUrl(filePath);
 
 const starRating = (score: number): number[] => {
     const full = Math.floor(score);

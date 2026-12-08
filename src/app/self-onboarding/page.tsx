@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { resolveBackendUploadUrl } from "@/lib/utils";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1";
 
@@ -184,15 +185,7 @@ function CandidateOnboardingContent() {
     const [activeDocType, setActiveDocType] = useState<string>("");
     const [previewDocModal, setPreviewDocModal] = useState<{ id: string; title: string; dataUrl: string; fileType: string; fileName: string } | null>(null);
 
-    const getDocUrl = (url?: string) => {
-        if (!url) return "";
-        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
-            return url;
-        }
-        const backendBase = API_BASE.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
-        const cleanPath = url.startsWith("/") ? url : `/${url}`;
-        return `${backendBase}${cleanPath}`;
-    };
+    const getDocUrl = (url?: string) => resolveBackendUploadUrl(url);
 
     // Validate token on mount & restore draft if present
     useEffect(() => {

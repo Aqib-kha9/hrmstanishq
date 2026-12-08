@@ -53,7 +53,7 @@ import {
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useRole } from "@/context/RoleContext";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { cn, resolveBackendUploadUrl } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiPut, getApiErrorMessage, getToken } from "@/lib/api-client";
 
 const steps = ["Personal Info", "Employment Information", "Salary & Bank", "Documentation", "Review"];
@@ -710,7 +710,9 @@ function OnboardingForm() {
         type: string;
         filename: string;
         size?: number;
+        mime_type?: string;
         file_url?: string;
+        file_path?: string;
         data_url?: string;
         candidate_name?: string;
         aadhaar_number?: string;
@@ -721,17 +723,7 @@ function OnboardingForm() {
     } | null>(null);
     const [imgPreviewError, setImgPreviewError] = useState(false);
 
-    const getDocPreviewUrl = (url?: string) => {
-        if (!url) return "";
-        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
-            return url;
-        }
-        const backendBase = (process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1")
-            .replace(/\/api\/v1\/?$/, "")
-            .replace(/\/+$/, "");
-        const cleanPath = url.startsWith("/") ? url : `/${url}`;
-        return `${backendBase}${cleanPath}`;
-    };
+    const getDocPreviewUrl = (url?: string) => resolveBackendUploadUrl(url);
 
     // ── Resigned Conflict Warning State (Req 23) ──
     const [isResignedError, setIsResignedError] = useState(false);
@@ -4366,7 +4358,8 @@ function OnboardingForm() {
                                                                     bank_account_number: reviewCandidate.submitted_data?.bank_account_number,
                                                                     bank_name: reviewCandidate.submitted_data?.bank_name,
                                                                     ifsc_code: reviewCandidate.submitted_data?.ifsc_code,
-                                                                    data_url: doc.data_url || doc.file_url,
+                                                                    file_url: doc.file_url || doc.file_path,
+                                                                    data_url: doc.data_url?.startsWith("data:") ? doc.data_url : undefined,
                                                                 });
                                                             }}
                                                             className="h-7 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200 font-bold text-xs flex items-center gap-1 shadow-none transition-all cursor-pointer"
@@ -4838,44 +4831,55 @@ function OnboardingForm() {
                                     </DialogDescription>
                                 </div>
                             </div>
-                            {(previewDoc?.file_url || previewDoc?.data_url) && (
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() => {
-                                            const targetUrl = previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url);
-                                            window.open(targetUrl, "_blank");
-                                        }}
-                                        className="h-8 px-3 text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
-                                    >
-                                        <ExternalLink className="h-3.5 w-3.5" />
-                                        <span>Open in Tab</span>
-                                    </Button>
-                                    <a
-                                        href={previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url)}
-                                        download={previewDoc.filename}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200"
-                                    >
-                                        <Download className="h-3.5 w-3.5" />
-                                        <span>Download</span>
-                                    </a>
-                                </div>
-                            )}
+                            {(previewDoc?.file_url || previewDoc?.file_path || previewDoc?.data_url) && (() => {
+                                const targetUrl = previewDoc.data_url?.startsWith("data:")
+                                    ? previewDoc.data_url
+                                    : getDocPreviewUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url);
+                                return (
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => window.open(targetUrl, "_blank")}
+                                            className="h-8 px-3 text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+                                        >
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <span>Open in Tab</span>
+                                        </Button>
+                                        <a
+                                            href={targetUrl}
+                                            download={previewDoc.filename}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200"
+                                        >
+                                            <Download className="h-3.5 w-3.5" />
+                                            <span>Download</span>
+                                        </a>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     </DialogHeader>
 
-                    {previewDoc && (
+                    {previewDoc && (() => {
+                        const resolvedDocUrl = previewDoc.data_url?.startsWith("data:")
+                            ? previewDoc.data_url
+                            : getDocPreviewUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url);
+                        const isPdfDoc = Boolean(
+                            previewDoc.data_url?.startsWith("data:application/pdf") ||
+                            previewDoc.mime_type?.toLowerCase().includes("pdf") ||
+                            resolvedDocUrl.toLowerCase().split("?")[0].endsWith(".pdf")
+                        );
+                        return (
                         <div className="py-4 space-y-4">
                             {/* Document Display Canvas */}
-                            {(previewDoc.file_url || previewDoc.data_url) ? (
+                            {resolvedDocUrl ? (
                                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 overflow-hidden flex items-center justify-center min-h-[360px]">
-                                    {(previewDoc.data_url?.startsWith("data:application/pdf") || previewDoc.file_url?.toLowerCase().endsWith(".pdf")) ? (
+                                    {isPdfDoc ? (
                                         <iframe
-                                            src={previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url)}
+                                            src={resolvedDocUrl}
                                             title={previewDoc.filename}
                                             className="w-full h-[520px] rounded-xl border border-slate-200 bg-white"
                                         />
@@ -4894,17 +4898,14 @@ function OnboardingForm() {
                                                 <Button
                                                     type="button"
                                                     size="sm"
-                                                    onClick={() => {
-                                                        const targetUrl = previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url);
-                                                        window.open(targetUrl, "_blank");
-                                                    }}
+                                                    onClick={() => window.open(resolvedDocUrl, "_blank")}
                                                     className="h-8 px-4 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5"
                                                 >
                                                     <ExternalLink className="h-3.5 w-3.5" />
                                                     <span>Open Full File</span>
                                                 </Button>
                                                 <a
-                                                    href={previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url)}
+                                                    href={resolvedDocUrl}
                                                     download={previewDoc.filename}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
@@ -4917,7 +4918,7 @@ function OnboardingForm() {
                                         </div>
                                     ) : (
                                         <img
-                                            src={previewDoc.data_url || getDocPreviewUrl(previewDoc.file_url)}
+                                            src={resolvedDocUrl}
                                             alt={previewDoc.filename}
                                             onError={() => setImgPreviewError(true)}
                                             className="max-h-[500px] w-auto max-w-full object-contain rounded-xl shadow-md border border-slate-200/80 bg-white"
@@ -4991,7 +4992,8 @@ function OnboardingForm() {
                                 )}
                             </div>
                         </div>
-                    )}
+                        );
+                    })()}
 
                     <DialogFooter className="pt-2 border-t border-slate-100">
                         <Button
