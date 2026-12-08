@@ -2062,6 +2062,9 @@ function OnboardingForm() {
                                         {safeInvitations.map((inv) => {
                                             const isSubmitted = inv.status === "submitted";
                                             const isApproved = inv.status === "approved";
+                                            const isPending = inv.status === "pending" || inv.status === "invited";
+                                            const hasDraft = isPending && Boolean(inv.submitted_data?.is_draft || inv.submitted_data?.draft_saved_at);
+                                            const draftDocsCount = Array.isArray(inv.submitted_data?.uploaded_docs) ? inv.submitted_data.uploaded_docs.length : 0;
                                             return (
                                                 <div
                                                     key={inv.id}
@@ -2069,26 +2072,37 @@ function OnboardingForm() {
                                                 >
                                                     <div className="flex items-center gap-3">
                                                         <div className="h-11 w-11 rounded-2xl bg-slate-900 text-[#D9F99D] flex items-center justify-center font-black text-sm shadow">
-                                                            {inv.candidate_name?.slice(0, 2).toUpperCase()}
+                                                            {inv.candidate_name?.slice(0, 2).toUpperCase() || inv.email?.slice(0, 2).toUpperCase()}
                                                         </div>
                                                         <div>
-                                                            <div className="flex items-center gap-2">
-                                                                <h4 className="font-black text-sm text-slate-900">{inv.candidate_name}</h4>
+                                                            <div className="flex items-center flex-wrap gap-2">
+                                                                <h4 className="font-black text-sm text-slate-900">{inv.candidate_name || inv.email}</h4>
                                                                 <Badge
                                                                     className={cn(
                                                                         "text-[9px] font-bold uppercase",
                                                                         isSubmitted && "bg-emerald-100 text-emerald-800",
                                                                         isApproved && "bg-slate-100 text-slate-700",
-                                                                        inv.status === "invited" && "bg-amber-100 text-amber-800",
-                                                                        inv.status === "expired" && "bg-red-100 text-red-800"
+                                                                        isPending && "bg-amber-100 text-amber-800",
+                                                                        inv.status === "expired" && "bg-red-100 text-red-800",
+                                                                        inv.status === "rejected" && "bg-rose-100 text-rose-800"
                                                                     )}
                                                                 >
                                                                     {inv.status}
                                                                 </Badge>
+                                                                {hasDraft && (
+                                                                    <Badge className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold uppercase">
+                                                                        Draft Saved{draftDocsCount > 0 ? ` • ${draftDocsCount} Docs` : ""}
+                                                                    </Badge>
+                                                                )}
                                                             </div>
                                                             <p className="text-xs text-slate-500 font-medium mt-0.5">{inv.email} {inv.phone && `• ${inv.phone}`} {inv.department && `• Dept: ${inv.department}`}</p>
                                                             <p className="text-[10px] text-slate-400 mt-0.5">
                                                                 Expires: {new Date(inv.expires_at).toLocaleDateString()}
+                                                                {hasDraft && inv.submitted_data?.draft_saved_at && (
+                                                                    <span className="ml-2 text-indigo-600 font-semibold">
+                                                                        • Last Draft: {new Date(inv.submitted_data.draft_saved_at).toLocaleString("en-IN")}
+                                                                    </span>
+                                                                )}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -2166,19 +2180,33 @@ function OnboardingForm() {
                                                                 <FileCheck className="h-4 w-4 mr-1.5" /> Review & Approve
                                                             </Button>
                                                         )}
-                                                        {inv.status === "invited" && (
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                onClick={() => {
-                                                                    const url = `${window.location.origin}/self-onboarding?token=${inv.token}`;
-                                                                    navigator.clipboard.writeText(url);
-                                                                    alert("Invitation link copied to clipboard!");
-                                                                }}
-                                                                className="text-xs h-9 font-bold rounded-xl"
-                                                            >
-                                                                <Copy className="h-3 w-3 mr-1" /> Copy Link
-                                                            </Button>
+                                                        {isPending && (
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        window.open(`${window.location.origin}/self-onboarding?token=${inv.token}&preview=1`, "_blank");
+                                                                    }}
+                                                                    className="text-xs h-9 font-bold rounded-xl border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+                                                                    title="Open candidate form in read-only mode to inspect filled draft details"
+                                                                >
+                                                                    <Eye className="h-3.5 w-3.5 mr-1.5" />
+                                                                    {hasDraft ? "View Draft Form" : "Open Form"}
+                                                                </Button>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        const url = `${window.location.origin}/self-onboarding?token=${inv.token}`;
+                                                                        navigator.clipboard.writeText(url);
+                                                                        alert("Invitation link copied to clipboard!");
+                                                                    }}
+                                                                    className="text-xs h-9 font-bold rounded-xl"
+                                                                >
+                                                                    <Copy className="h-3 w-3 mr-1" /> Copy Link
+                                                                </Button>
+                                                            </div>
                                                         )}
                                                         {isApproved && (() => {
                                                             const sub = inv.submitted_data || {};

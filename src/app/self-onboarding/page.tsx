@@ -30,6 +30,7 @@ import {
     ExternalLink,
     Landmark,
     BadgeHelp,
+    Save,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,7 @@ const DOCUMENT_DEFINITIONS = [
 function CandidateOnboardingContent() {
     const searchParams = useSearchParams();
     const token = searchParams.get("token") || "";
+    const isHrPreview = searchParams.get("preview") === "1" || searchParams.get("mode") === "hr";
 
     const [loading, setLoading] = useState(true);
     const [invitation, setInvitation] = useState<any>(null);
@@ -127,7 +129,11 @@ function CandidateOnboardingContent() {
 
     const [currentStep, setCurrentStep] = useState(0);
     const [submitting, setSubmitting] = useState(false);
+    const [savingDraft, setSavingDraft] = useState(false);
+    const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+    const [draftMessage, setDraftMessage] = useState<string | null>(null);
     const [submittedSuccess, setSubmittedSuccess] = useState(false);
+    const [alreadySubmittedView, setAlreadySubmittedView] = useState(false);
     const [declarationAccepted, setDeclarationAccepted] = useState(false);
 
     // Form state covering all sections under Req 2.3
@@ -166,11 +172,24 @@ function CandidateOnboardingContent() {
 
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [uploadedDocs, setUploadedDocs] = useState<{ [key: string]: { file: File; dataUrl: string } }>({});
+    const [savedDraftDocs, setSavedDraftDocs] = useState<{
+        [key: string]: { type: string; filename: string; size?: number; mime_type?: string; file_url?: string; file_path?: string };
+    }>({});
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [activeDocType, setActiveDocType] = useState<string>("");
     const [previewDocModal, setPreviewDocModal] = useState<{ id: string; title: string; dataUrl: string; fileType: string; fileName: string } | null>(null);
 
-    // Validate token on mount
+    const getDocUrl = (url?: string) => {
+        if (!url) return "";
+        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
+            return url;
+        }
+        const backendBase = API_BASE.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
+        const cleanPath = url.startsWith("/") ? url : `/${url}`;
+        return `${backendBase}${cleanPath}`;
+    };
+
+    // Validate token on mount & restore draft if present
     useEffect(() => {
         if (!token) {
             setTokenError("Missing onboarding token. Please check the invitation link sent to your registered email.");
@@ -188,15 +207,69 @@ function CandidateOnboardingContent() {
                 const inv = data.data;
                 setInvitation(inv);
 
-                // Auto-fill available details from the invitation
+                if (inv.status === "submitted" && !isHrPreview) {
+                    setAlreadySubmittedView(true);
+                }
+
+                const draft = inv.draft_data && typeof inv.draft_data === "object" ? inv.draft_data : null;
+
+                // Auto-fill invitation details + restore saved draft fields cleanly
                 setFormData((prev) => ({
                     ...prev,
-                    name: inv.candidate_name || prev.name,
-                    account_holder_name: inv.candidate_name || prev.name,
-                    phone: inv.phone || prev.phone,
+                    name: draft?.name !== undefined ? String(draft.name) : (inv.candidate_name || prev.name),
+                    dob: draft?.date_of_birth !== undefined ? String(draft.date_of_birth || "") : prev.dob,
+                    marital_status: draft?.marital_status || prev.marital_status,
+                    father_or_husband_name: draft?.father_or_husband_name !== undefined ? String(draft.father_or_husband_name || "") : prev.father_or_husband_name,
+                    phone: draft?.phone !== undefined ? String(draft.phone || "") : (inv.phone || prev.phone),
+                    emergency_contact_name: draft?.emergency_contact_name !== undefined ? String(draft.emergency_contact_name || "") : prev.emergency_contact_name,
+                    emergency_contact_phone: draft?.emergency_contact_phone !== undefined ? String(draft.emergency_contact_phone || "") : prev.emergency_contact_phone,
+                    emergency_contact_relation: draft?.emergency_contact_relation !== undefined ? String(draft.emergency_contact_relation || "") : prev.emergency_contact_relation,
+                    address: draft?.address !== undefined ? String(draft.address || "") : prev.address,
+                    gender: draft?.gender || prev.gender,
+                    aadhaar: draft?.aadhaar_number !== undefined ? String(draft.aadhaar_number || "") : prev.aadhaar,
+                    pan: draft?.pan_number !== undefined ? String(draft.pan_number || "") : prev.pan,
+                    account_holder_name: draft?.account_holder_name !== undefined
+                        ? String(draft.account_holder_name || "")
+                        : (inv.candidate_name || prev.name),
+                    bank_name: draft?.bank_name !== undefined ? String(draft.bank_name || "") : prev.bank_name,
+                    bank_account_number: draft?.bank_account_number !== undefined ? String(draft.bank_account_number || "") : prev.bank_account_number,
+                    confirm_account_number: draft?.confirm_account_number !== undefined
+                        ? String(draft.confirm_account_number || "")
+                        : (draft?.bank_account_number !== undefined ? String(draft.bank_account_number || "") : prev.confirm_account_number),
+                    ifsc_code: draft?.ifsc_code !== undefined ? String(draft.ifsc_code || "") : prev.ifsc_code,
+                    payment_mode: draft?.payment_mode || prev.payment_mode,
+                    has_existing_pf: draft?.has_existing_pf !== undefined ? Boolean(draft.has_existing_pf) : prev.has_existing_pf,
+                    uan: draft?.uan !== undefined ? String(draft.uan || "") : prev.uan,
+                    prev_pf_number: (draft?.prev_pf_number ?? draft?.pf_number) !== undefined
+                        ? String((draft?.prev_pf_number ?? draft?.pf_number) || "")
+                        : prev.prev_pf_number,
+                    prev_exit_date: (draft?.prev_exit_date ?? draft?.pf_employment_date) !== undefined
+                        ? String((draft?.prev_exit_date ?? draft?.pf_employment_date) || "")
+                        : prev.prev_exit_date,
+                    has_existing_esic: draft?.has_existing_esic !== undefined ? Boolean(draft.has_existing_esic) : prev.has_existing_esic,
+                    esic_number: draft?.esic_number !== undefined ? String(draft.esic_number || "") : prev.esic_number,
                     working_location: inv.office?.name || (inv.office?.address ? `${inv.office.name} - ${inv.office.address}` : "Indore Logistics Hub"),
                     designation: inv.designation || "Executive",
                 }));
+
+                if (draft) {
+                    if (Array.isArray(draft.uploaded_docs)) {
+                        const restoredDocs: Record<string, any> = {};
+                        for (const d of draft.uploaded_docs) {
+                            if (d?.type) restoredDocs[d.type] = d;
+                        }
+                        setSavedDraftDocs(restoredDocs);
+                    }
+                    if (typeof draft.declaration_accepted === "boolean") {
+                        setDeclarationAccepted(draft.declaration_accepted);
+                    }
+                    if (draft.draft_saved_at) {
+                        setDraftSavedAt(draft.draft_saved_at);
+                    }
+                    if (!isHrPreview && typeof draft.draft_step === "number" && draft.draft_step >= 0 && draft.draft_step <= 3) {
+                        setCurrentStep(draft.draft_step);
+                    }
+                }
             } catch (err: any) {
                 setTokenError(err.message || "Invalid or expired onboarding invitation.");
             } finally {
@@ -204,7 +277,7 @@ function CandidateOnboardingContent() {
             }
         }
         validate();
-    }, [token]);
+    }, [token, isHrPreview]);
 
     const updateField = (key: string, value: any) => {
         setFormData((prev) => ({ ...prev, [key]: value }));
@@ -264,7 +337,13 @@ function CandidateOnboardingContent() {
     };
 
     const removeDoc = (docType: string) => {
+        if (isHrPreview) return;
         setUploadedDocs((prev) => {
+            const n = { ...prev };
+            delete n[docType];
+            return n;
+        });
+        setSavedDraftDocs((prev) => {
             const n = { ...prev };
             delete n[docType];
             return n;
@@ -387,9 +466,9 @@ function CandidateOnboardingContent() {
 
         // ── STEP 2: Document Uploads (Page 3) ──
         if (step === 2) {
-            if (!uploadedDocs.aadhaar_card) {
+            if (!uploadedDocs.aadhaar_card && !savedDraftDocs.aadhaar_card) {
                 errors.docs = "Please upload your Aadhaar Card (mandatory verification document)";
-            } else if (!uploadedDocs.photo) {
+            } else if (!uploadedDocs.photo && !savedDraftDocs.photo) {
                 errors.docs = "Please upload your recent Passport Size Photograph";
             }
         }
@@ -398,14 +477,154 @@ function CandidateOnboardingContent() {
         return Object.keys(errors).length === 0;
     };
 
+    const buildSubmissionPayload = (forDraft = false, stepOverride?: number) => {
+        // Merge already-uploaded draft docs + newly chosen local files
+        const docMap: Record<string, any> = {};
+        Object.keys(savedDraftDocs).forEach((k) => {
+            const saved = savedDraftDocs[k];
+            if (saved) {
+                docMap[k] = {
+                    type: k,
+                    filename: saved.filename,
+                    size: saved.size,
+                    mime_type: saved.mime_type,
+                    file_url: saved.file_url,
+                    file_path: saved.file_path,
+                };
+            }
+        });
+        Object.keys(uploadedDocs).forEach((k) => {
+            const item = uploadedDocs[k];
+            docMap[k] = {
+                type: k,
+                filename: item.file.name,
+                size: item.file.size,
+                mime_type: item.file.type,
+                data_url: item.dataUrl,
+            };
+        });
+
+        return {
+            // Personal Information
+            name: formData.name.trim(),
+            date_of_birth: formData.dob || (forDraft ? "" : ""),
+            marital_status: formData.marital_status,
+            father_or_husband_name: formData.father_or_husband_name.trim(),
+            phone: formData.phone.trim(),
+            emergency_contact_name: formData.emergency_contact_name.trim(),
+            emergency_contact_phone: formData.emergency_contact_phone.trim(),
+            emergency_contact_relation: formData.emergency_contact_relation.trim(),
+            address: formData.address.trim(),
+            gender: formData.gender,
+            aadhaar_number: formData.aadhaar.replace(/\s/g, ""),
+            pan_number: formData.pan.trim().toUpperCase() || null,
+
+            // Salary & Bank Details
+            account_holder_name: forDraft
+                ? formData.account_holder_name.trim()
+                : (formData.account_holder_name.trim() || formData.name.trim()),
+            bank_name: formData.bank_name.trim(),
+            bank_account_number: formData.bank_account_number.trim(),
+            confirm_account_number: formData.confirm_account_number.trim(),
+            ifsc_code: formData.ifsc_code.trim().toUpperCase(),
+            payment_mode: formData.payment_mode || "Bank Transfer",
+
+            // Statutory Information (Candidate Declarations)
+            has_existing_pf: Boolean(formData.has_existing_pf),
+            pf_applicable: true,
+            pf_ceiling: true,
+            pf_employment_date: formData.has_existing_pf ? (formData.prev_exit_date || null) : null,
+            pf_number: formData.has_existing_pf ? (formData.prev_pf_number.trim().toUpperCase() || null) : null,
+            prev_pf_number: formData.prev_pf_number.trim().toUpperCase(),
+            prev_exit_date: formData.prev_exit_date,
+            uan: formData.has_existing_pf && formData.uan.trim() ? formData.uan.trim() : (forDraft ? formData.uan.trim() : null),
+
+            has_existing_esic: Boolean(formData.has_existing_esic),
+            esic_applicable: Boolean(formData.has_existing_esic),
+            esic_number: formData.has_existing_esic
+                ? formData.esic_number.trim().toUpperCase()
+                : (forDraft ? formData.esic_number.trim().toUpperCase() : null),
+
+            // Draft metadata
+            draft_step: stepOverride ?? currentStep,
+            declaration_accepted: declarationAccepted,
+
+            // Uploaded Documents
+            uploaded_docs: Object.values(docMap),
+        };
+    };
+
+    const handleSaveDraft = async ({ silent = false, stepOverride }: { silent?: boolean; stepOverride?: number } = {}) => {
+        if (isHrPreview || savingDraft || submitting) return;
+        setSavingDraft(true);
+        if (!silent) setDraftMessage(null);
+        try {
+            const payload = buildSubmissionPayload(true, stepOverride);
+            const res = await fetch(`${API_BASE}/onboarding/public/draft/${token}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.message || "Failed to save draft.");
+            }
+            const resData = data.data || {};
+            if (resData.draft_saved_at) {
+                setDraftSavedAt(resData.draft_saved_at);
+            } else {
+                setDraftSavedAt(new Date().toISOString());
+            }
+            if (Array.isArray(resData.uploaded_docs)) {
+                const synced: Record<string, any> = {};
+                const uploadedKeysToClear: string[] = [];
+                for (const d of resData.uploaded_docs) {
+                    if (d?.type) {
+                        synced[d.type] = d;
+                        if (d.file_url || d.file_path) {
+                            uploadedKeysToClear.push(d.type);
+                        }
+                    }
+                }
+                setSavedDraftDocs(synced);
+                if (uploadedKeysToClear.length > 0) {
+                    setUploadedDocs((prev) => {
+                        const next = { ...prev };
+                        uploadedKeysToClear.forEach((k) => delete next[k]);
+                        return next;
+                    });
+                }
+            }
+            if (!silent) {
+                setDraftMessage("Draft saved! You can close this page and resume anytime using the same link.");
+            }
+        } catch (err: any) {
+            console.error("Save draft failed:", err);
+            if (!silent) {
+                alert(err.message || "Could not save draft. Please try again.");
+            }
+        } finally {
+            setSavingDraft(false);
+        }
+    };
+
     const handleNext = () => {
-        if (validateStep(currentStep)) {
-            setCurrentStep((s) => s + 1);
+        if (isHrPreview) {
+            setCurrentStep((s) => Math.min(steps.length - 1, s + 1));
             window.scrollTo({ top: 0, behavior: "smooth" });
+            return;
+        }
+        if (validateStep(currentStep)) {
+            const nextStep = currentStep + 1;
+            setCurrentStep(nextStep);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            // Silently preserve progress in DB as draft when advancing steps
+            handleSaveDraft({ silent: true, stepOverride: nextStep });
         }
     };
 
     const handleSubmit = async () => {
+        if (isHrPreview) return;
         if (!declarationAccepted) {
             alert("Please read and accept the declaration checkbox before submitting.");
             return;
@@ -413,55 +632,7 @@ function CandidateOnboardingContent() {
 
         setSubmitting(true);
         try {
-            // Prepare documents payload
-            const docList = Object.keys(uploadedDocs).map((k) => {
-                const item = uploadedDocs[k];
-                return {
-                    type: k,
-                    filename: item.file.name,
-                    size: item.file.size,
-                    mime_type: item.file.type,
-                    data_url: item.dataUrl,
-                };
-            });
-
-            const payload = {
-                // Personal Information
-                name: formData.name.trim(),
-                date_of_birth: formData.dob,
-                marital_status: formData.marital_status,
-                father_or_husband_name: formData.father_or_husband_name.trim(),
-                phone: formData.phone.trim(),
-                emergency_contact_name: formData.emergency_contact_name.trim(),
-                emergency_contact_phone: formData.emergency_contact_phone.trim(),
-                emergency_contact_relation: formData.emergency_contact_relation.trim(),
-                address: formData.address.trim(),
-                gender: formData.gender,
-                aadhaar_number: formData.aadhaar.replace(/\s/g, ""),
-                pan_number: formData.pan.trim().toUpperCase() || null,
-
-                // Salary & Bank Details
-                account_holder_name: formData.account_holder_name.trim() || formData.name.trim(),
-                bank_name: formData.bank_name.trim(),
-                bank_account_number: formData.bank_account_number.trim(),
-                ifsc_code: formData.ifsc_code.trim().toUpperCase(),
-                payment_mode: "Bank Transfer",
-
-                // Statutory Information (Candidate Declarations)
-                has_existing_pf: Boolean(formData.has_existing_pf),
-                pf_applicable: true,
-                pf_ceiling: true,
-                pf_employment_date: formData.has_existing_pf ? (formData.prev_exit_date || null) : null,
-                pf_number: formData.has_existing_pf ? (formData.prev_pf_number.trim().toUpperCase() || null) : null,
-                uan: formData.has_existing_pf && formData.uan.trim() ? formData.uan.trim() : null,
-
-                has_existing_esic: Boolean(formData.has_existing_esic),
-                esic_applicable: Boolean(formData.has_existing_esic),
-                esic_number: formData.has_existing_esic ? formData.esic_number.trim().toUpperCase() : null,
-
-                // Uploaded Documents
-                uploaded_docs: docList,
-            };
+            const payload = buildSubmissionPayload(false, currentStep);
 
             const res = await fetch(`${API_BASE}/onboarding/public/submit/${token}`, {
                 method: "POST",
@@ -521,7 +692,7 @@ function CandidateOnboardingContent() {
         );
     }
 
-    if (submittedSuccess) {
+    if (submittedSuccess || alreadySubmittedView) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
                 <Card className="max-w-xl w-full rounded-3xl border-none shadow-2xl p-8 text-center bg-white">
@@ -559,7 +730,9 @@ function CandidateOnboardingContent() {
                         </div>
                         <div className="flex justify-between items-center py-1 border-b border-slate-200/60">
                             <span className="text-slate-400 font-bold uppercase text-[10px]">Documents Uploaded</span>
-                            <span className="font-bold text-emerald-600">{Object.keys(uploadedDocs).length} documents attached</span>
+                            <span className="font-bold text-emerald-600">
+                                {new Set([...Object.keys(savedDraftDocs), ...Object.keys(uploadedDocs)]).size} documents attached
+                            </span>
                         </div>
                         <div className="flex justify-between items-center py-1">
                             <span className="text-slate-400 font-bold uppercase text-[10px]">Status</span>
@@ -610,19 +783,66 @@ function CandidateOnboardingContent() {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={fillDummyData}
-                            className="h-8 px-3 rounded-xl border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs shadow-xs"
-                        >
-                            <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
-                        </Button>
+                        {!isHrPreview && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={fillDummyData}
+                                className="h-8 px-3 rounded-xl border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs shadow-xs"
+                            >
+                                <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
+                            </Button>
+                        )}
                         <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase px-2.5 py-1">
-                            Secure Session
+                            {isHrPreview ? "HR Draft Preview" : "Secure Session"}
                         </Badge>
                     </div>
                 </div>
+
+                {/* HR Preview Banner */}
+                {isHrPreview && (
+                    <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                        <div className="flex items-start gap-2.5">
+                            <Eye className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" />
+                            <div>
+                                <p className="text-xs font-black uppercase tracking-wider text-indigo-900">
+                                    HR Draft Inspection Mode (Read-Only)
+                                </p>
+                                <p className="text-[11px] text-indigo-800 mt-0.5">
+                                    {draftSavedAt
+                                        ? `Showing candidate's saved draft (last saved ${new Date(draftSavedAt).toLocaleString("en-IN")}). Candidate has not submitted final form yet.`
+                                        : invitation?.status === "submitted"
+                                        ? "Showing candidate's submitted application."
+                                        : "Candidate has not saved any draft details yet. Any future draft saves will appear here automatically."}
+                                </p>
+                            </div>
+                        </div>
+                        <Badge className="bg-white text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase shrink-0">
+                            {invitation?.status === "submitted" ? "Final Submitted" : "Draft / Pending"}
+                        </Badge>
+                    </div>
+                )}
+
+                {/* Draft Saved Status Banner for Candidate */}
+                {!isHrPreview && (draftMessage || draftSavedAt) && (
+                    <div className="px-4 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                            <span className="font-semibold">
+                                {draftMessage || `Saved draft loaded (last saved ${new Date(draftSavedAt!).toLocaleString("en-IN")}).`}
+                            </span>
+                        </div>
+                        {draftMessage && (
+                            <button
+                                type="button"
+                                onClick={() => setDraftMessage(null)}
+                                className="text-emerald-700 hover:text-emerald-900 text-xs font-bold"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 {/* Stepper Header */}
                 <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
@@ -630,20 +850,23 @@ function CandidateOnboardingContent() {
                         {steps.map((step, idx) => {
                             const isDone = currentStep > idx;
                             const isCurrent = currentStep === idx;
+                            const canClick = isHrPreview || isDone;
 
                             return (
                                 <button
                                     key={idx}
                                     type="button"
                                     onClick={() => {
-                                        if (isDone) setCurrentStep(idx);
+                                        if (canClick) setCurrentStep(idx);
                                     }}
-                                    disabled={!isDone && !isCurrent}
+                                    disabled={!canClick && !isCurrent}
                                     className={`flex flex-col items-center text-center p-2 rounded-xl transition-all ${
                                         isCurrent
                                             ? "bg-slate-900 text-white shadow-md cursor-default"
                                             : isDone
                                             ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80 cursor-pointer"
+                                            : isHrPreview
+                                            ? "bg-slate-50 text-slate-700 hover:bg-slate-100 cursor-pointer"
                                             : "bg-slate-50 text-slate-400 cursor-not-allowed opacity-60"
                                     }`}
                                 >
@@ -696,6 +919,7 @@ function CandidateOnboardingContent() {
                                         </p>
                                     </div>
                                 </div>
+                            {!isHrPreview && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -704,9 +928,10 @@ function CandidateOnboardingContent() {
                                 >
                                     <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
                                 </Button>
+                            )}
                             </div>
 
-                            <div className="space-y-4">
+                            <fieldset disabled={isHrPreview} className="space-y-4">
                                 {/* 1. Full Legal Name as per Aadhaar */}
                                 <div>
                                     <Label className="text-xs font-bold text-slate-700">
@@ -928,7 +1153,7 @@ function CandidateOnboardingContent() {
                                         {fieldErrors.pan && <p className="text-xs text-rose-500 mt-1">{fieldErrors.pan}</p>}
                                     </div>
                                 </div>
-                            </div>
+                            </fieldset>
                         </div>
                     )}
 
@@ -951,6 +1176,7 @@ function CandidateOnboardingContent() {
                                         </p>
                                     </div>
                                 </div>
+                            {!isHrPreview && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -959,6 +1185,7 @@ function CandidateOnboardingContent() {
                                 >
                                     <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
                                 </Button>
+                            )}
                             </div>
 
                             {/* ── Compensation Overview (Locked / Read-Only Offer Confirmation) ── */}
@@ -1000,6 +1227,7 @@ function CandidateOnboardingContent() {
                             )}
 
                             {/* ── Section 1: Salary & Bank Details ── */}
+                            <fieldset disabled={isHrPreview} className="space-y-6">
                             <div className="space-y-4 p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
                                 <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
@@ -1324,6 +1552,7 @@ function CandidateOnboardingContent() {
                                     )}
                                 </div>
                             </div>
+                            </fieldset>
                         </div>
                     )}
 
@@ -1348,16 +1577,18 @@ function CandidateOnboardingContent() {
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={fillDummyData}
-                                            className="h-8 px-3 rounded-xl border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs shadow-xs shrink-0"
-                                        >
-                                            <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
-                                        </Button>
+                                        {!isHrPreview && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={fillDummyData}
+                                                className="h-8 px-3 rounded-xl border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs shadow-xs shrink-0"
+                                            >
+                                                <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
+                                            </Button>
+                                        )}
                                         <Badge className="bg-slate-900 text-white font-mono text-xs">
-                                            {Object.keys(uploadedDocs).length} / {DOCUMENT_DEFINITIONS.length} Attached
+                                            {new Set([...Object.keys(savedDraftDocs), ...Object.keys(uploadedDocs)]).size} / {DOCUMENT_DEFINITIONS.length} Attached
                                         </Badge>
                                     </div>
                                 </div>
@@ -1373,13 +1604,23 @@ function CandidateOnboardingContent() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 {DOCUMENT_DEFINITIONS.map((doc) => {
                                     const uploaded = uploadedDocs[doc.id];
+                                    const savedDoc = savedDraftDocs[doc.id];
+                                    const hasDoc = Boolean(uploaded || savedDoc);
                                     const isMandatory = doc.mandatory;
+                                    const displayFileName = uploaded ? uploaded.file.name : (savedDoc?.filename || "");
+                                    const displayFileSize = uploaded ? uploaded.file.size : (savedDoc?.size || 0);
+                                    const displayMimeType = uploaded
+                                        ? uploaded.file.type
+                                        : (savedDoc?.mime_type || (displayFileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg"));
+                                    const previewSrc = uploaded
+                                        ? uploaded.dataUrl
+                                        : getDocUrl(savedDoc?.file_url || savedDoc?.file_path);
 
                                     return (
                                         <div
                                             key={doc.id}
                                             className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                                                uploaded
+                                                hasDoc
                                                     ? "border-emerald-300 bg-emerald-50/40 shadow-xs"
                                                     : "border-slate-200 bg-slate-50/70 hover:bg-slate-100/60"
                                             }`}
@@ -1390,9 +1631,9 @@ function CandidateOnboardingContent() {
                                                         <span>{doc.title}</span>
                                                         {isMandatory && <span className="text-rose-500 font-bold">*</span>}
                                                     </h4>
-                                                    {uploaded ? (
+                                                    {hasDoc ? (
                                                         <Badge className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 shrink-0">
-                                                            Uploaded
+                                                            {uploaded ? "Uploaded" : "Saved in Draft"}
                                                         </Badge>
                                                     ) : (
                                                         <Badge variant="outline" className={`text-[9px] shrink-0 ${isMandatory ? "border-rose-300 text-rose-600 bg-rose-50/40 font-bold" : "text-slate-400"}`}>
@@ -1405,44 +1646,52 @@ function CandidateOnboardingContent() {
                                                 </p>
                                             </div>
 
-                                            {uploaded ? (
+                                            {hasDoc ? (
                                                 <div className="mt-3 pt-2.5 border-t border-emerald-200/80 flex items-center justify-between text-xs">
                                                     <div className="min-w-0 pr-2">
                                                         <span className="font-bold text-slate-800 text-[11px] truncate block max-w-[140px]">
-                                                            {uploaded.file.name}
+                                                            {displayFileName}
                                                         </span>
                                                         <span className="text-[9px] text-slate-400 font-mono">
-                                                            {(uploaded.file.size / 1024).toFixed(0)} KB
+                                                            {displayFileSize > 0 ? `${(displayFileSize / 1024).toFixed(0)} KB` : "Saved"}
                                                         </span>
                                                     </div>
                                                     <div className="flex items-center gap-1 shrink-0">
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() =>
-                                                                setPreviewDocModal({
-                                                                    id: doc.id,
-                                                                    title: doc.title,
-                                                                    dataUrl: uploaded.dataUrl,
-                                                                    fileType: uploaded.file.type,
-                                                                    fileName: uploaded.file.name,
-                                                                })
-                                                            }
-                                                            className="h-7 px-2 text-[10px] font-bold bg-white rounded-lg border-emerald-300 text-emerald-800"
-                                                        >
-                                                            <Eye className="h-3 w-3 mr-1" /> View
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => removeDoc(doc.id)}
-                                                            className="h-7 w-7 p-0 rounded-lg text-rose-600 hover:bg-rose-50"
-                                                        >
-                                                            <X className="h-3.5 w-3.5" />
-                                                        </Button>
+                                                        {previewSrc && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    setPreviewDocModal({
+                                                                        id: doc.id,
+                                                                        title: doc.title,
+                                                                        dataUrl: previewSrc,
+                                                                        fileType: displayMimeType,
+                                                                        fileName: displayFileName,
+                                                                    })
+                                                                }
+                                                                className="h-7 px-2 text-[10px] font-bold bg-white rounded-lg border-emerald-300 text-emerald-800"
+                                                            >
+                                                                <Eye className="h-3 w-3 mr-1" /> View
+                                                            </Button>
+                                                        )}
+                                                        {!isHrPreview && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                onClick={() => removeDoc(doc.id)}
+                                                                className="h-7 w-7 p-0 rounded-lg text-rose-600 hover:bg-rose-50"
+                                                            >
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </Button>
+                                                        )}
                                                     </div>
+                                                </div>
+                                            ) : isHrPreview ? (
+                                                <div className="mt-3 pt-2 border-t border-slate-200/60 text-[10px] text-slate-400 italic">
+                                                    Not uploaded by candidate yet
                                                 </div>
                                             ) : (
                                                 <label
@@ -1491,6 +1740,7 @@ function CandidateOnboardingContent() {
                                         </p>
                                     </div>
                                 </div>
+                            {!isHrPreview && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -1499,6 +1749,7 @@ function CandidateOnboardingContent() {
                                 >
                                     <Sparkles className="h-3.5 w-3.5 mr-1 text-amber-600" /> Fill Dummy
                                 </Button>
+                            )}
                             </div>
 
                             {/* Section 1: Personal Details Preview */}
@@ -1630,7 +1881,7 @@ function CandidateOnboardingContent() {
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                                     {DOCUMENT_DEFINITIONS.map((def) => {
-                                        const doc = uploadedDocs[def.id];
+                                        const doc = uploadedDocs[def.id] || savedDraftDocs[def.id];
                                         return (
                                             <div
                                                 key={def.id}
@@ -1641,7 +1892,7 @@ function CandidateOnboardingContent() {
                                                 </span>
                                                 {doc ? (
                                                     <Badge className="bg-emerald-100 text-emerald-800 border-none text-[8px] font-bold uppercase">
-                                                        Attached
+                                                        {uploadedDocs[def.id] ? "Attached" : "Saved in Draft"}
                                                     </Badge>
                                                 ) : (
                                                     <Badge variant="outline" className="text-[8px] text-slate-400 border-slate-200">
@@ -1656,10 +1907,11 @@ function CandidateOnboardingContent() {
 
                             {/* Candidate Declaration */}
                             <div className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
-                                <label className="flex items-start gap-2.5 cursor-pointer">
+                                <label className={`flex items-start gap-2.5 ${isHrPreview ? "cursor-default" : "cursor-pointer"}`}>
                                     <input
                                         type="checkbox"
                                         checked={declarationAccepted}
+                                        disabled={isHrPreview}
                                         onChange={(e) => setDeclarationAccepted(e.target.checked)}
                                         className="h-4 w-4 rounded text-emerald-600 mt-0.5 border-emerald-400 focus:ring-emerald-500"
                                     />
@@ -1672,7 +1924,7 @@ function CandidateOnboardingContent() {
                     )}
 
                     {/* Step Navigation Actions */}
-                    <div className="flex items-center justify-between pt-6 mt-6 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-6 mt-6 border-t border-slate-100">
                         {currentStep > 0 ? (
                             <Button
                                 type="button"
@@ -1686,32 +1938,58 @@ function CandidateOnboardingContent() {
                             <div />
                         )}
 
-                        {currentStep < steps.length - 1 ? (
-                            <Button
-                                type="button"
-                                onClick={handleNext}
-                                className="h-11 px-6 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-900/10"
-                            >
-                                Next Step <ArrowRight className="h-4 w-4 ml-1.5" />
-                            </Button>
-                        ) : (
-                            <Button
-                                type="button"
-                                disabled={submitting || !declarationAccepted}
-                                onClick={handleSubmit}
-                                className="h-11 px-8 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-emerald-600 text-white hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 disabled:opacity-50"
-                            >
-                                {submitting ? (
-                                    <>
-                                        <Loader2 className="h-4 w-4 animate-spin mr-2" /> Submitting Dossier...
-                                    </>
-                                ) : (
-                                    <>
-                                        <CheckCircle2 className="h-4 w-4 mr-1.5" /> Submit Onboarding Dossier
-                                    </>
-                                )}
-                            </Button>
-                        )}
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            {!isHrPreview && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={savingDraft || submitting}
+                                    onClick={() => handleSaveDraft()}
+                                    className="h-11 px-5 rounded-2xl font-bold text-xs border-indigo-200 bg-indigo-50/60 text-indigo-700 hover:bg-indigo-100"
+                                >
+                                    {savingDraft ? (
+                                        <>
+                                            <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Saving Draft...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Save className="h-4 w-4 mr-1.5" /> Save Draft
+                                        </>
+                                    )}
+                                </Button>
+                            )}
+
+                            {currentStep < steps.length - 1 ? (
+                                <Button
+                                    type="button"
+                                    onClick={handleNext}
+                                    className="h-11 px-6 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-900/10"
+                                >
+                                    Next Step <ArrowRight className="h-4 w-4 ml-1.5" />
+                                </Button>
+                            ) : isHrPreview ? (
+                                <Badge className="bg-amber-100 text-amber-900 border border-amber-200 px-4 py-2 rounded-xl text-[10px] font-bold uppercase">
+                                    HR Read-Only Preview — Final Submission Pending by Candidate
+                                </Badge>
+                            ) : (
+                                <Button
+                                    type="button"
+                                    disabled={submitting || savingDraft || !declarationAccepted}
+                                    onClick={handleSubmit}
+                                    className="h-11 px-8 rounded-2xl font-black uppercase text-[10px] tracking-widest bg-emerald-600 text-white hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 disabled:opacity-50"
+                                >
+                                    {submitting ? (
+                                        <>
+                                            <Loader2 className="h-4 w-4 animate-spin mr-2" /> Submitting Dossier...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <CheckCircle2 className="h-4 w-4 mr-1.5" /> Submit Onboarding Dossier
+                                        </>
+                                    )}
+                                </Button>
+                            )}
+                        </div>
                     </div>
                 </Card>
 
@@ -1750,9 +2028,11 @@ function CandidateOnboardingContent() {
                             ) : (
                                 <div className="p-8 text-center space-y-3">
                                     <FileText className="h-12 w-12 text-slate-400 mx-auto" />
-                                    <p className="text-xs font-bold text-slate-700">PDF Document Attached</p>
+                                    <p className="text-xs font-bold text-slate-700">Document Attached</p>
                                     <a
                                         href={previewDocModal.dataUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
                                         download={previewDocModal.fileName}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
                                     >
