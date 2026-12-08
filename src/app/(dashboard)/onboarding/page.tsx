@@ -345,11 +345,11 @@ const validateField = (id: string, value: string): string | null => {
             return null;
         case "accountNo":
             if (!v) return "Account number is required";
-            if (!ACCOUNT_NO_RE.test(v)) return "Account number must be 9–18 digits";
+            if (!ACCOUNT_NO_RE.test(v.replace(/\s/g, ""))) return "Account number must be 9–18 digits";
             return null;
         case "ifsc":
             if (!v) return "IFSC code is required";
-            if (!IFSC_RE.test(v.toUpperCase())) return "IFSC must be in format HDFC0001234";
+            if (!IFSC_RE.test(v.replace(/\s/g, "").toUpperCase())) return "IFSC must be in format HDFC0001234";
             return null;
         case "pfEmployeeRate":
         case "pfEmployerRate":
@@ -429,6 +429,8 @@ const validateStep = (step: number, formData: Record<string, string>, isEditing 
             check("esicEmployerRate");
             check("pfNo");
             check("uan");
+            check("esicNumber");
+            check("effectiveWorkDays");
             check("licDetails");
             break;
     }
@@ -3869,7 +3871,7 @@ function OnboardingForm() {
                                                     <div className="col-span-2">
                                                         <p className="text-[8px] font-black text-blue-600 uppercase tracking-wider">ESIC IP / Registration Number (Optional)</p>
                                                         <p className="text-xs font-bold text-slate-900 font-mono mt-0.5">
-                                                            {formData.esicNumber || formData.licDetails || "Not Allocated / Optional"}
+                                                            {formData.esicNumber || "Not Allocated / Optional"}
                                                         </p>
                                                     </div>
                                                     <div>
@@ -3901,7 +3903,9 @@ function OnboardingForm() {
                                                             <FileText className="h-4 w-4 text-slate-600" /> 5. Attached Verification Documents (Req 2.3 D)
                                                         </span>
                                                         <Badge className="bg-emerald-100 text-emerald-800 font-black text-[8px] px-2.5 py-0.5 uppercase tracking-wider">
-                                                            {uploadedFiles.length} of {SOW_ONBOARDING_DOCUMENTS.length} Attached
+                                                            {isEditing && existingDocuments.length > 0
+                                                                ? `${existingDocuments.length} On File • ${uploadedFiles.length} New`
+                                                                : `${uploadedFiles.length} of ${SOW_ONBOARDING_DOCUMENTS.length} Attached`}
                                                         </Badge>
                                                     </div>
                                                     <Button
