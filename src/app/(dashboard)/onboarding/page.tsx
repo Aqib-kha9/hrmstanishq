@@ -539,6 +539,15 @@ function OnboardingForm() {
                                     ? of.find((o) => o.name.toLowerCase() === emp.location.toLowerCase())?.id?.toString()
                                     : "") || "";
 
+                            const rawRole = emp.roleDetails?.name || emp.role || "EMPLOYEE";
+                            const normalizedRole = rawRole.trim().toUpperCase().replace(/\s+/g, "_");
+                            const rawPayMode = (emp.payment_mode || "Bank Transfer").trim().toLowerCase();
+                            const normalizedPayMode = rawPayMode === "cash"
+                                ? "Cash"
+                                : rawPayMode === "cheque"
+                                ? "Cheque"
+                                : "Bank Transfer";
+
                             setFormData((prev) => ({
                                 ...prev,
                                 name: emp.name || "",
@@ -550,9 +559,7 @@ function OnboardingForm() {
                                 fatherOrHusbandName: emp.father_or_husband_name || "",
                                 address: emp.address || "",
                                 aadhaar: emp.aadhaar_number || "",
-                                role: emp.roleDetails?.name
-                                    ? emp.roleDetails.name.toUpperCase()
-                                    : (emp.role ? emp.role.toUpperCase() : "EMPLOYEE"),
+                                role: normalizedRole,
                                 jobTitle: emp.designation || "",
                                 dept: emp.department || "Operations",
                                 hrManager: emp.hr_manager || "",
@@ -570,7 +577,7 @@ function OnboardingForm() {
                                 bankName: emp.bank_name || "",
                                 accountNo: emp.bank_account_number || "",
                                 ifsc: emp.ifsc_code || "",
-                                paymentMode: emp.payment_mode || "Bank Transfer",
+                                paymentMode: normalizedPayMode,
                                 pfApplicable: (currentSalary.pf_applicable ?? emp.pf_applicable ?? true) ? "Yes" : "No",
                                 pfCeiling: (currentSalary.pf_ceiling ?? emp.pf_ceiling) ? "Yes" : "No",
                                 pfEmploymentDate: emp.pf_employment_date ? String(emp.pf_employment_date).split("T")[0] : "",
@@ -718,7 +725,7 @@ function OnboardingForm() {
         if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
             return url;
         }
-        const backendBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000")
+        const backendBase = (process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1")
             .replace(/\/api\/v1\/?$/, "")
             .replace(/\/+$/, "");
         const cleanPath = url.startsWith("/") ? url : `/${url}`;
@@ -2748,6 +2755,11 @@ function OnboardingForm() {
                                                     value={formData.role}
                                                     onChange={(e) => updateField("role", e.target.value)}
                                                 >
+                                                    {!availableRoles.some((r) => r.name === formData.role) && formData.role && (
+                                                        <option value={formData.role}>
+                                                            {formData.role.replace(/_/g, " ")}
+                                                        </option>
+                                                    )}
                                                     {availableRoles.map((r) => (
                                                         <option key={r.name} value={r.name}>
                                                             {r.name.replace(/_/g, " ")}
@@ -2988,6 +3000,7 @@ function OnboardingForm() {
                                                     onChange={(e) => updateField("paymentMode", e.target.value)}
                                                 >
                                                     <option value="Bank Transfer">Bank Transfer</option>
+                                                    <option value="Cheque">Cheque</option>
                                                     <option value="Cash">Cash</option>
                                                 </select>
                                             </div>
