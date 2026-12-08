@@ -230,7 +230,6 @@ type FieldErrors = Record<string, string>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const AADHAAR_RE = /^\d{12}$/;
 const UAN_RE = /^\d{12}$/;
 const PHONE_RE = /^(\+91[-\s]?)?[6-9]\d{9}$/;
@@ -349,7 +348,7 @@ const validateField = (id: string, value: string): string | null => {
             return null;
         case "ifsc":
             if (!v) return "IFSC code is required";
-            if (!IFSC_RE.test(v.replace(/\s/g, "").toUpperCase())) return "IFSC must be in format HDFC0001234";
+            if (v.replace(/\s/g, "").length > 15) return "IFSC code must be 15 characters or less";
             return null;
         case "pfEmployeeRate":
         case "pfEmployerRate":
@@ -1222,7 +1221,7 @@ function OnboardingForm() {
             payment_mode: formData.paymentMode || "Bank Transfer",
             bank_name: formData.bankName || null,
             bank_account_number: formData.accountNo || null,
-            ifsc_code: formData.ifsc || null,
+            ifsc_code: formData.ifsc ? formData.ifsc.trim().replace(/\s/g, "").toUpperCase() : null,
             emergency_contact_name: formData.emergencyName || null,
             emergency_contact_phone: formData.emergencyPhone || null,
             emergency_contact_relation: formData.emergencyRelation || null,

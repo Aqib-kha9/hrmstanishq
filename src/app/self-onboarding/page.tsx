@@ -42,7 +42,6 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.on
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 const AADHAAR_RE = /^\d{12}$/;
 const PHONE_RE = /^(\+91[-\s]?)?[6-9]\d{9}$/;
-const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 // Verification & Compliance Documents (Req 2.3 D + 6-Month Statement & Resume)
 const DOCUMENT_DEFINITIONS = [
@@ -373,8 +372,10 @@ function CandidateOnboardingContent() {
                 errors.confirm_account_number = "Bank account numbers do not match";
             }
             const cleanIfsc = formData.ifsc_code.toUpperCase().replace(/\s/g, "");
-            if (!cleanIfsc || !IFSC_RE.test(cleanIfsc)) {
-                errors.ifsc_code = "Valid 11-character IFSC code is required (e.g. HDFC0001234)";
+            if (!cleanIfsc) {
+                errors.ifsc_code = "IFSC code is required";
+            } else if (cleanIfsc.length > 15) {
+                errors.ifsc_code = "IFSC code must be 15 characters or less";
             }
 
             // Section 2: Statutory EPFO & ESIC Declarations (UAN is completely optional; validate format only if entered)
@@ -1108,8 +1109,8 @@ function CandidateOnboardingContent() {
                                         value={formData.ifsc_code}
                                         onChange={(e) => updateField("ifsc_code", e.target.value.toUpperCase().replace(/\s/g, ""))}
                                         className="h-11 rounded-xl bg-slate-50 mt-1 font-mono uppercase font-bold text-xs"
-                                        placeholder="e.g. HDFC0001234 (11 characters)"
-                                        maxLength={11}
+                                        placeholder="e.g. HDFC0001234"
+                                        maxLength={15}
                                     />
                                     {fieldErrors.ifsc_code && <p className="text-xs text-rose-500 mt-1">{fieldErrors.ifsc_code}</p>}
                                     <p className="text-[10px] text-slate-400 mt-1">
