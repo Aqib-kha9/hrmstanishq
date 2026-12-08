@@ -127,9 +127,13 @@ function CandidateOnboardingContent() {
     const [invitation, setInvitation] = useState<any>(null);
     const [tokenError, setTokenError] = useState<string | null>(null);
 
+    const isSubmittedLocked = invitation?.status === "submitted" || invitation?.status === "approved";
+    const isLockedReadOnly = isHrPreview && isSubmittedLocked;
+
     const [currentStep, setCurrentStep] = useState(0);
     const [submitting, setSubmitting] = useState(false);
     const [savingDraft, setSavingDraft] = useState(false);
+    const [hasDraftChanges, setHasDraftChanges] = useState(false);
     const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
     const [draftMessage, setDraftMessage] = useState<string | null>(null);
     const [submittedSuccess, setSubmittedSuccess] = useState(false);
@@ -281,6 +285,7 @@ function CandidateOnboardingContent() {
 
     const updateField = (key: string, value: any) => {
         setFormData((prev) => ({ ...prev, [key]: value }));
+        setHasDraftChanges(true);
         if (fieldErrors[key]) {
             setFieldErrors((prev) => {
                 const n = { ...prev };
@@ -316,6 +321,7 @@ function CandidateOnboardingContent() {
                 ...prev,
                 [docId]: { file, dataUrl },
             }));
+            setHasDraftChanges(true);
             // Clear any doc error
             setFieldErrors((prev) => {
                 const n = { ...prev };
@@ -337,7 +343,8 @@ function CandidateOnboardingContent() {
     };
 
     const removeDoc = (docType: string) => {
-        if (isHrPreview) return;
+        if (isLockedReadOnly) return;
+        setHasDraftChanges(true);
         setUploadedDocs((prev) => {
             const n = { ...prev };
             delete n[docType];
@@ -555,7 +562,7 @@ function CandidateOnboardingContent() {
     };
 
     const handleSaveDraft = async ({ silent = false, stepOverride }: { silent?: boolean; stepOverride?: number } = {}) => {
-        if (isHrPreview || savingDraft || submitting) return;
+        if (isLockedReadOnly || savingDraft || submitting) return;
         setSavingDraft(true);
         if (!silent) setDraftMessage(null);
         try {
@@ -595,8 +602,13 @@ function CandidateOnboardingContent() {
                     });
                 }
             }
+            setHasDraftChanges(false);
             if (!silent) {
-                setDraftMessage("Draft saved! You can close this page and resume anytime using the same link.");
+                setDraftMessage(
+                    isHrPreview
+                        ? "Draft saved for candidate! Form remains pending so the candidate can review & submit."
+                        : "Draft saved! You can close this page and resume anytime using the same link."
+                );
             }
         } catch (err: any) {
             console.error("Save draft failed:", err);
@@ -610,8 +622,12 @@ function CandidateOnboardingContent() {
 
     const handleNext = () => {
         if (isHrPreview) {
-            setCurrentStep((s) => Math.min(steps.length - 1, s + 1));
+            const nextStep = Math.min(steps.length - 1, currentStep + 1);
+            setCurrentStep(nextStep);
             window.scrollTo({ top: 0, behavior: "smooth" });
+            if (!isLockedReadOnly && hasDraftChanges) {
+                handleSaveDraft({ silent: true, stepOverride: nextStep });
+            }
             return;
         }
         if (validateStep(currentStep)) {
@@ -794,37 +810,39 @@ function CandidateOnboardingContent() {
                             </Button>
                         )}
                         <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase px-2.5 py-1">
-                            {isHrPreview ? "HR Draft Preview" : "Secure Session"}
+                            {isHrPreview ? (isLockedReadOnly ? "HR Read-Only View" : "HR Draft Edit") : "Secure Session"}
                         </Badge>
                     </div>
                 </div>
 
-                {/* HR Preview Banner */}
+                {/* HR Preview / Edit Banner */}
                 {isHrPreview && (
                     <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                         <div className="flex items-start gap-2.5">
                             <Eye className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" />
                             <div>
                                 <p className="text-xs font-black uppercase tracking-wider text-indigo-900">
-                                    HR Draft Inspection Mode (Read-Only)
+                                    {isLockedReadOnly
+                                        ? "HR Inspection Mode (Read-Only)"
+                                        : "HR Draft Edit Mode (Candidate Submission Pending)"}
                                 </p>
                                 <p className="text-[11px] text-indigo-800 mt-0.5">
-                                    {draftSavedAt
-                                        ? `Showing candidate's saved draft (last saved ${new Date(draftSavedAt).toLocaleString("en-IN")}). Candidate has not submitted final form yet.`
-                                        : invitation?.status === "submitted"
-                                        ? "Showing candidate's submitted application."
-                                        : "Candidate has not saved any draft details yet. Any future draft saves will appear here automatically."}
+                                    {isLockedReadOnly
+                                        ? "Showing candidate's submitted application. Editing is locked after submission."
+                                        : draftSavedAt
+                                        ? `Saved draft loaded (last saved ${new Date(draftSavedAt).toLocaleString("en-IN")}). You can fill or update missing details/documents and click Save Draft — final submission remains with the candidate.`
+                                        : "Candidate has not saved any draft details yet. You can fill missing fields/documents and click Save Draft — final submission remains with the candidate."}
                                 </p>
                             </div>
                         </div>
                         <Badge className="bg-white text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase shrink-0">
-                            {invitation?.status === "submitted" ? "Final Submitted" : "Draft / Pending"}
+                            {isSubmittedLocked ? "Final Submitted" : "Draft / Pending"}
                         </Badge>
                     </div>
                 )}
 
-                {/* Draft Saved Status Banner for Candidate */}
-                {!isHrPreview && (draftMessage || draftSavedAt) && (
+                {/* Draft Saved Status Banner */}
+                {(draftMessage || (!isHrPreview && draftSavedAt)) && (
                     <div className="px-4 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-2">
                             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -931,7 +949,7 @@ function CandidateOnboardingContent() {
                             )}
                             </div>
 
-                            <fieldset disabled={isHrPreview} className="space-y-4">
+                            <fieldset disabled={isLockedReadOnly} className="space-y-4">
                                 {/* 1. Full Legal Name as per Aadhaar */}
                                 <div>
                                     <Label className="text-xs font-bold text-slate-700">
@@ -1227,7 +1245,7 @@ function CandidateOnboardingContent() {
                             )}
 
                             {/* ── Section 1: Salary & Bank Details ── */}
-                            <fieldset disabled={isHrPreview} className="space-y-6">
+                            <fieldset disabled={isLockedReadOnly} className="space-y-6">
                             <div className="space-y-4 p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
                                 <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
@@ -1676,7 +1694,7 @@ function CandidateOnboardingContent() {
                                                                 <Eye className="h-3 w-3 mr-1" /> View
                                                             </Button>
                                                         )}
-                                                        {!isHrPreview && (
+                                                        {!isLockedReadOnly && (
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
@@ -1689,7 +1707,7 @@ function CandidateOnboardingContent() {
                                                         )}
                                                     </div>
                                                 </div>
-                                            ) : isHrPreview ? (
+                                            ) : isLockedReadOnly ? (
                                                 <div className="mt-3 pt-2 border-t border-slate-200/60 text-[10px] text-slate-400 italic">
                                                     Not uploaded by candidate yet
                                                 </div>
@@ -1939,7 +1957,7 @@ function CandidateOnboardingContent() {
                         )}
 
                         <div className="flex items-center gap-2.5 flex-wrap">
-                            {!isHrPreview && (
+                            {!isLockedReadOnly && (
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -1969,7 +1987,9 @@ function CandidateOnboardingContent() {
                                 </Button>
                             ) : isHrPreview ? (
                                 <Badge className="bg-amber-100 text-amber-900 border border-amber-200 px-4 py-2 rounded-xl text-[10px] font-bold uppercase">
-                                    HR Read-Only Preview — Final Submission Pending by Candidate
+                                    {isLockedReadOnly
+                                        ? "HR Read-Only View — Already Submitted"
+                                        : "HR Draft Mode — Final Submission Pending by Candidate"}
                                 </Badge>
                             ) : (
                                 <Button

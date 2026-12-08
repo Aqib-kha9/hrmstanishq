@@ -2189,10 +2189,10 @@ function OnboardingForm() {
                                                                         window.open(`${window.location.origin}/self-onboarding?token=${inv.token}&preview=1`, "_blank");
                                                                     }}
                                                                     className="text-xs h-9 font-bold rounded-xl border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
-                                                                    title="Open candidate form in read-only mode to inspect filled draft details"
+                                                                    title="Open candidate onboarding form to inspect, fill missing details, or save draft"
                                                                 >
                                                                     <Eye className="h-3.5 w-3.5 mr-1.5" />
-                                                                    {hasDraft ? "View Draft Form" : "Open Form"}
+                                                                    {hasDraft ? "View / Edit Draft" : "Open / Fill Form"}
                                                                 </Button>
                                                                 <Button
                                                                     variant="outline"
