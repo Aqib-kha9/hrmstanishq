@@ -54,7 +54,7 @@ import {
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useRole } from "@/context/RoleContext";
 import { useRouter } from "next/navigation";
-import { cn, resolveBackendUploadUrl } from "@/lib/utils";
+import { cn, resolveBackendUploadUrl, resolveBackendDownloadUrl } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete, getApiErrorMessage, getToken } from "@/lib/api-client";
 
 const steps = ["Personal Info", "Employment Information", "Salary & Bank", "Documentation", "Review"];
@@ -4881,7 +4881,7 @@ function OnboardingForm() {
                                             <span>Open in Tab</span>
                                         </Button>
                                         <a
-                                            href={targetUrl}
+                                            href={previewDoc.data_url?.startsWith("data:") ? previewDoc.data_url : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
                                             download={previewDoc.filename}
                                             target="_blank"
                                             rel="noopener noreferrer"
@@ -4938,7 +4938,7 @@ function OnboardingForm() {
                                                     <span>Open Full File</span>
                                                 </Button>
                                                 <a
-                                                    href={resolvedDocUrl}
+                                                    href={previewDoc.data_url?.startsWith("data:") ? previewDoc.data_url : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
                                                     download={previewDoc.filename}
                                                     target="_blank"
                                                     rel="noopener noreferrer"

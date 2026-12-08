@@ -30,3 +30,16 @@ export function resolveBackendUploadUrl(url?: string): string {
   const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return `${backendBase}${cleanPath}`;
 }
+
+export function resolveBackendDownloadUrl(url?: string, filename?: string): string {
+  const resolved = resolveBackendUploadUrl(url);
+  if (!resolved || resolved.startsWith("data:") || resolved.startsWith("blob:")) {
+    return resolved;
+  }
+  if (!resolved.includes("/uploads/")) {
+    return resolved;
+  }
+  const sep = resolved.includes("?") ? "&" : "?";
+  const filenameParam = filename ? `&filename=${encodeURIComponent(filename)}` : "";
+  return `${resolved}${sep}download=1${filenameParam}`;
+}
