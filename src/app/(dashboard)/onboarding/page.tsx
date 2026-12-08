@@ -54,7 +54,7 @@ import {
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useRole } from "@/context/RoleContext";
 import { useRouter } from "next/navigation";
-import { cn, resolveBackendUploadUrl, resolveBackendDownloadUrl } from "@/lib/utils";
+import { cn, resolveBackendUploadUrl, resolveBackendDownloadUrl, openOrDownloadProtectedFile } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete, getApiErrorMessage, getToken } from "@/lib/api-client";
 
 const steps = ["Personal Info", "Employment Information", "Salary & Bank", "Documentation", "Review"];
@@ -3449,14 +3449,22 @@ function OnboardingForm() {
                                                                 </p>
                                                             </div>
                                                             {doc.file_path && (
-                                                                <a
-                                                                    href={getDocPreviewUrl(doc.file_path)}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        const url = getDocPreviewUrl(doc.file_path);
+                                                                        if (doc.id && url.includes("/uploads/")) {
+                                                                            openOrDownloadProtectedFile(`/documents/${doc.id}/file`, getToken(), doc.name || "document", false, url);
+                                                                        } else {
+                                                                            window.open(url, "_blank", "noopener,noreferrer");
+                                                                        }
+                                                                    }}
                                                                     className="h-7 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold flex items-center gap-1 shrink-0"
                                                                 >
                                                                     <Eye className="h-3 w-3" /> View
-                                                                </a>
+                                                                </Button>
                                                             )}
                                                         </div>
                                                     ))}
@@ -4865,31 +4873,52 @@ function OnboardingForm() {
                                 </div>
                             </div>
                             {(previewDoc?.file_url || previewDoc?.file_path || previewDoc?.data_url) && (() => {
-                                const targetUrl = previewDoc.data_url?.startsWith("data:")
-                                    ? previewDoc.data_url
+                                const isDataUrl = Boolean(previewDoc.data_url?.startsWith("data:"));
+                                const targetUrl = isDataUrl
+                                    ? previewDoc.data_url!
                                     : getDocPreviewUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url);
+                                const isBackendUpload = !isDataUrl && targetUrl.includes("/uploads/");
                                 return (
                                     <div className="flex items-center gap-2">
                                         <Button
                                             type="button"
                                             size="sm"
                                             variant="outline"
-                                            onClick={() => window.open(targetUrl, "_blank")}
+                                            onClick={() => {
+                                                if (isBackendUpload) {
+                                                    openOrDownloadProtectedFile(`/documents/serve-upload?url=${encodeURIComponent(targetUrl)}&filename=${encodeURIComponent(previewDoc.filename)}`, getToken(), previewDoc.filename, false, targetUrl);
+                                                } else {
+                                                    window.open(targetUrl, "_blank");
+                                                }
+                                            }}
                                             className="h-8 px-3 text-xs font-bold border-slate-200 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
                                         >
                                             <ExternalLink className="h-3.5 w-3.5" />
                                             <span>Open in Tab</span>
                                         </Button>
-                                        <a
-                                            href={previewDoc.data_url?.startsWith("data:") ? previewDoc.data_url : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
-                                            download={previewDoc.filename}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200"
-                                        >
-                                            <Download className="h-3.5 w-3.5" />
-                                            <span>Download</span>
-                                        </a>
+                                        {isBackendUpload ? (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openOrDownloadProtectedFile(`/documents/serve-upload?download=1&url=${encodeURIComponent(targetUrl)}&filename=${encodeURIComponent(previewDoc.filename)}`, getToken(), previewDoc.filename, true, targetUrl)}
+                                                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200"
+                                            >
+                                                <Download className="h-3.5 w-3.5" />
+                                                <span>Download</span>
+                                            </Button>
+                                        ) : (
+                                            <a
+                                                href={isDataUrl ? targetUrl : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
+                                                download={previewDoc.filename}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg transition-colors border border-indigo-200"
+                                            >
+                                                <Download className="h-3.5 w-3.5" />
+                                                <span>Download</span>
+                                            </a>
+                                        )}
                                     </div>
                                 );
                             })()}
@@ -4931,22 +4960,41 @@ function OnboardingForm() {
                                                 <Button
                                                     type="button"
                                                     size="sm"
-                                                    onClick={() => window.open(resolvedDocUrl, "_blank")}
+                                                    onClick={() => {
+                                                        if (!previewDoc.data_url?.startsWith("data:") && resolvedDocUrl.includes("/uploads/")) {
+                                                            openOrDownloadProtectedFile(`/documents/serve-upload?url=${encodeURIComponent(resolvedDocUrl)}&filename=${encodeURIComponent(previewDoc.filename)}`, getToken(), previewDoc.filename, false, resolvedDocUrl);
+                                                        } else {
+                                                            window.open(resolvedDocUrl, "_blank");
+                                                        }
+                                                    }}
                                                     className="h-8 px-4 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5"
                                                 >
                                                     <ExternalLink className="h-3.5 w-3.5" />
                                                     <span>Open Full File</span>
                                                 </Button>
-                                                <a
-                                                    href={previewDoc.data_url?.startsWith("data:") ? previewDoc.data_url : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
-                                                    download={previewDoc.filename}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1.5 h-8 px-4 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors border border-slate-200"
-                                                >
-                                                    <Download className="h-3.5 w-3.5" />
-                                                    <span>Download</span>
-                                                </a>
+                                                {!previewDoc.data_url?.startsWith("data:") && resolvedDocUrl.includes("/uploads/") ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => openOrDownloadProtectedFile(`/documents/serve-upload?download=1&url=${encodeURIComponent(resolvedDocUrl)}&filename=${encodeURIComponent(previewDoc.filename)}`, getToken(), previewDoc.filename, true, resolvedDocUrl)}
+                                                        className="inline-flex items-center gap-1.5 h-8 px-4 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors border border-slate-200"
+                                                    >
+                                                        <Download className="h-3.5 w-3.5" />
+                                                        <span>Download</span>
+                                                    </Button>
+                                                ) : (
+                                                    <a
+                                                        href={previewDoc.data_url?.startsWith("data:") ? previewDoc.data_url : resolveBackendDownloadUrl(previewDoc.file_url || previewDoc.file_path || previewDoc.data_url, previewDoc.filename)}
+                                                        download={previewDoc.filename}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1.5 h-8 px-4 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors border border-slate-200"
+                                                    >
+                                                        <Download className="h-3.5 w-3.5" />
+                                                        <span>Download</span>
+                                                    </a>
+                                                )}
                                             </div>
                                         </div>
                                     ) : (

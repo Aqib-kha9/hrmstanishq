@@ -43,3 +43,43 @@ export function resolveBackendDownloadUrl(url?: string, filename?: string): stri
   const filenameParam = filename ? `&filename=${encodeURIComponent(filename)}` : "";
   return `${resolved}${sep}download=1${filenameParam}`;
 }
+
+export async function openOrDownloadProtectedFile(
+  apiPath: string,
+  token: string | null,
+  filename: string,
+  download = false,
+  fallbackUrl?: string
+): Promise<void> {
+  const apiBase = (
+    process.env.NEXT_PUBLIC_API_URL || "https://hrmsbackend-z7do.onrender.com/api/v1"
+  ).replace(/\/+$/, "");
+
+  try {
+    const res = await fetch(`${apiBase}${apiPath}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    if (download) {
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename || "document";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } else {
+      window.open(blobUrl, "_blank", "noopener,noreferrer");
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (err) {
+    if (fallbackUrl) {
+      window.open(fallbackUrl, "_blank", "noopener,noreferrer");
+    } else {
+      throw err;
+    }
+  }
+}

@@ -45,8 +45,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { cn, resolveBackendUploadUrl, resolveBackendDownloadUrl } from "@/lib/utils";
-import { apiGet, apiDelete, apiPatch } from "@/lib/api-client";
+import { cn, resolveBackendUploadUrl, openOrDownloadProtectedFile } from "@/lib/utils";
+import { apiGet, apiDelete, apiPatch, getToken } from "@/lib/api-client";
 import { toFrontendEmployee, type BackendEmployee, type FrontendEmployee } from "@/lib/transform";
 import { EmployeeIdCardModal } from "@/components/EmployeeIdCardModal";
 
@@ -1633,30 +1633,52 @@ export default function EmployeeProfilePage() {
                                                     </div>
                                                 </div>
 
-                                                {docUrl && (
+                                                {docUrl && (() => {
+                                                    const isLocalUpload = docUrl.includes("/uploads/");
+                                                    return (
                                                     <div className="flex items-center gap-1 shrink-0">
                                                         <Button
                                                             type="button"
                                                             size="sm"
                                                             variant="ghost"
-                                                            onClick={() => window.open(docUrl, "_blank")}
+                                                            onClick={() => {
+                                                                if (isLocalUpload) {
+                                                                    openOrDownloadProtectedFile(`/documents/${doc.id}/file`, getToken(), doc.name, false, docUrl);
+                                                                } else {
+                                                                    window.open(docUrl, "_blank");
+                                                                }
+                                                            }}
                                                             className="h-8 w-8 p-0 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg shrink-0"
                                                             title="Open in new tab"
                                                         >
                                                             <ExternalLink className="h-3.5 w-3.5" />
                                                         </Button>
-                                                        <a
-                                                            href={resolveBackendDownloadUrl(doc.file_path, doc.name)}
-                                                            download={doc.name}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="h-8 w-8 flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg shrink-0 transition-colors"
-                                                            title="Download document"
-                                                        >
-                                                            <Download className="h-3.5 w-3.5" />
-                                                        </a>
+                                                        {isLocalUpload ? (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                onClick={() => openOrDownloadProtectedFile(`/documents/${doc.id}/file?download=1`, getToken(), doc.name, true, docUrl)}
+                                                                className="h-8 w-8 p-0 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg shrink-0"
+                                                                title="Download document"
+                                                            >
+                                                                <Download className="h-3.5 w-3.5" />
+                                                            </Button>
+                                                        ) : (
+                                                            <a
+                                                                href={docUrl}
+                                                                download={doc.name}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="h-8 w-8 flex items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg shrink-0 transition-colors"
+                                                                title="Download document"
+                                                            >
+                                                                <Download className="h-3.5 w-3.5" />
+                                                            </a>
+                                                        )}
                                                     </div>
-                                                )}
+                                                    );
+                                                })()}
                                             </div>
                                         );
                                     })
