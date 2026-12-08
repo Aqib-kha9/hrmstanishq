@@ -36,6 +36,7 @@ import {
     Mail,
     CheckCircle2,
     XCircle,
+    Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useRole } from "@/context/RoleContext";
 import { useRouter } from "next/navigation";
 import { cn, resolveBackendUploadUrl } from "@/lib/utils";
-import { apiGet, apiPost, apiPatch, apiPut, getApiErrorMessage, getToken } from "@/lib/api-client";
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, getApiErrorMessage, getToken } from "@/lib/api-client";
 
 const steps = ["Personal Info", "Employment Information", "Salary & Bank", "Documentation", "Review"];
 
@@ -647,6 +648,7 @@ function OnboardingForm() {
     const [reviewCandidate, setReviewCandidate] = useState<any | null>(null);
     const [approveLoading, setApproveLoading] = useState(false);
     const [sendingAppointmentId, setSendingAppointmentId] = useState<number | null>(null);
+    const [deletingInviteId, setDeletingInviteId] = useState<number | null>(null);
     const [approvalOverrides, setApprovalOverrides] = useState({
         name: "",
         email: "",
@@ -926,6 +928,23 @@ function OnboardingForm() {
             alert(errMsg);
         } finally {
             setSendingAppointmentId(null);
+        }
+    };
+
+    const handleDeleteInvitation = async (inv: any) => {
+        if (!inv?.id) return;
+        const label = inv.candidate_name || inv.submitted_data?.name || inv.email;
+        if (!confirm(`Are you sure you want to permanently remove onboarding record for "${label}"?`)) {
+            return;
+        }
+        setDeletingInviteId(inv.id);
+        try {
+            await apiDelete(`/onboarding/invitations/${inv.id}`);
+            await fetchInvitations();
+        } catch (err: any) {
+            alert(getApiErrorMessage(err, "Failed to delete onboarding invitation."));
+        } finally {
+            setDeletingInviteId(null);
         }
     };
 
@@ -2314,6 +2333,20 @@ function OnboardingForm() {
                                                                 </Button>
                                                             );
                                                         })()}
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => handleDeleteInvitation(inv)}
+                                                            disabled={deletingInviteId === inv.id}
+                                                            className="h-9 w-9 p-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                                            title="Remove this onboarding invitation record"
+                                                        >
+                                                            {deletingInviteId === inv.id ? (
+                                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                            ) : (
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            )}
+                                                        </Button>
                                                     </div>
                                                 </div>
                                             );
