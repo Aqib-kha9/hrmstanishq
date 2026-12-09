@@ -1,9 +1,23 @@
 import * as XLSX from "xlsx";
+import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 
 export interface ExportPayrollOptions {
   targetEmployees: any[];
   cycleName: string;
   selectedCompany?: string;
+  activeRule?: {
+    basic_pct?: number;
+    hra_metro_pct?: number;
+    hra_non_metro_pct?: number;
+    pf_employee_rate?: number;
+    pf_employer_rate?: number;
+    pf_wage_ceiling?: number;
+    esic_employee_rate?: number;
+    esic_employer_rate?: number;
+    esic_wage_ceiling?: number;
+    gratuity_rate?: number;
+    bonus_rate?: number;
+  } | null;
 }
 
 /**
@@ -16,8 +30,19 @@ export interface ExportPayrollOptions {
  * 5. PT: State-wise Professional Tax slabs and rules
  */
 export async function exportPayrollWithFormulas(options: ExportPayrollOptions): Promise<void> {
-  const { targetEmployees, cycleName, selectedCompany } = options;
+  const { targetEmployees, cycleName, selectedCompany, activeRule } = options;
   if (!targetEmployees || targetEmployees.length === 0) return;
+
+  const rBasicPct = Number(activeRule?.basic_pct ?? 0.50);
+  const rHraMetro = Number(activeRule?.hra_metro_pct ?? 0.50);
+  const rHraNonMetro = Number(activeRule?.hra_non_metro_pct ?? 0.40);
+  const rPfEe = Number(activeRule?.pf_employee_rate ?? 0.12);
+  const rPfEr = Number(activeRule?.pf_employer_rate ?? 0.13);
+  const rPfCap = Number(activeRule?.pf_wage_ceiling ?? 15000);
+  const rEsicEe = Number(activeRule?.esic_employee_rate ?? 0.0075);
+  const rEsicEr = Number(activeRule?.esic_employer_rate ?? 0.0325);
+  const rEsicCap = Number(activeRule?.esic_wage_ceiling ?? 21000);
+  const rGrat = Number(activeRule?.gratuity_rate ?? 0.0481);
 
   let wb: XLSX.WorkBook;
 
@@ -170,8 +195,12 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     const absentDays = Number(emp.effectiveAbsentDays ?? emp.absentDays ?? 0);
     const payableDays = Math.max(0, daysInMonth - absentDays);
     const fixedGross = Number(emp.fixedGross ?? emp.fixed_gross) || 0;
-    const fixedBasic = Math.round(fixedGross * 0.50);
-    const fixedHra = Math.round(fixedBasic * 0.40);
+    const resolvedMetro = Boolean(emp.isMetro ?? emp.is_metro ?? isMetroLocation(emp.location || emp.state || ""));
+    const fixedBasic = Number(emp.basicSalary ?? emp.basic_salary) > 0
+      ? Number(emp.basicSalary ?? emp.basic_salary)
+      : Math.round(fixedGross * rBasicPct);
+    const hraApp = (emp.hraApplicable ?? emp.hra_applicable) !== false;
+    const fixedHra = !hraApp ? 0 : (emp.hra != null ? Number(emp.hra) : Math.round(fixedBasic * (resolvedMetro ? rHraMetro : rHraNonMetro)));
     const fixedOther = Math.max(0, fixedGross - fixedBasic - fixedHra);
 
     const basic = Math.round((fixedBasic / daysInMonth) * payableDays);
@@ -184,16 +213,22 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
 
     const pfApplicable = Boolean(emp.pfApplicable ?? emp.pf_applicable);
     const pfCeiling = Boolean(emp.pfCeiling ?? emp.pf_ceiling);
-    const pf = pfApplicable ? Math.round(Math.min(basic, pfCeiling ? 15000 : basic) * 0.12) : 0;
+    const pf = pfApplicable ? Math.round(Math.min(basic, pfCeiling ? rPfCap : basic) * rPfEe) : 0;
 
     const esicApplicable = Boolean(emp.esicApplicable ?? emp.esic_applicable);
-    const esi = esicApplicable && grossEarnings <= 21000 ? Math.ceil(grossEarnings * 0.0075) : 0;
+    const esi = esicApplicable && grossEarnings <= rEsicCap ? Math.ceil(grossEarnings * rEsicEe) : 0;
 
     let pt = 0;
     if ((emp.ptApplicable ?? emp.pt_applicable) !== false) {
-      if (grossEarnings > 33333) pt = 208;
-      else if (grossEarnings > 25000) pt = 167;
-      else if (grossEarnings > 15000) pt = 125;
+      if (emp.ptDeduction != null && Number.isFinite(Number(emp.ptDeduction))) {
+        pt = Number(emp.ptDeduction);
+      } else {
+        pt = calculateProfessionalTax(
+          grossEarnings,
+          String(emp.state || emp.officeState || emp.location || "MP"),
+          String(emp.gender || "All")
+        );
+      }
     }
 
     const loan = Number(emp.loanDeduction ?? emp.loan_deduction) || 0;
@@ -201,9 +236,9 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     const totalDeductions = pf + esi + pt + loan + otherDed;
     const net = grossEarnings - totalDeductions;
 
-    const pfEmployer = pfApplicable ? Math.round(Math.min(basic, pfCeiling ? 15000 : basic) * 0.13) : 0;
-    const esiEmployer = esicApplicable && grossEarnings <= 21000 ? Math.ceil(grossEarnings * 0.0325) : 0;
-    const gratuity = Math.round(basic * 0.0481);
+    const pfEmployer = pfApplicable ? Math.round(Math.min(basic, pfCeiling ? rPfCap : basic) * rPfEr) : 0;
+    const esiEmployer = esicApplicable && grossEarnings <= rEsicCap ? Math.ceil(grossEarnings * rEsicEr) : 0;
+    const gratuity = Math.round(basic * rGrat);
     const totalEmployerCost = pfEmployer + esiEmployer + gratuity;
     const monthlyCtc = grossEarnings + totalEmployerCost;
     const annualCtc = monthlyCtc * 12;

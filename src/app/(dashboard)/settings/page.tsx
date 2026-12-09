@@ -402,7 +402,7 @@ export default function SettingsPage() {
                                     <SettingsIcon className="h-5 w-5 text-indigo-400" /> Professional Tax (PT) Slabs
                                 </h3>
                                 <p className="text-[8px] font-bold text-slate-300 mt-2 uppercase tracking-widest italic">
-                                    Configure slab rates for Professional Tax (TDS) calculations
+                                    Legacy flat PT fallback slabs (State + Gender PT rules & Master Statutory Rates are centrally managed in Payroll → Minimum Wages & Master Rule Engine)
                                 </p>
                             </div>
                             <Button

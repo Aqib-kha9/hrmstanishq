@@ -90,8 +90,9 @@ export function CTCStructureCalculator() {
   // Quick Guide Visibility
   const [showGuide, setShowGuide] = useState<boolean>(true);
 
-  // Database Masters
+  // Database Masters & Global Rule Engine
   const [minimumWagesList, setMinimumWagesList] = useState<MinimumWageItem[]>([]);
+  const [ptSlabs, setPtSlabs] = useState<any[]>([]);
   const [statesList, setStatesList] = useState<string[]>(["MP", "Lucknow", "Rajsthan", "Nagpur"]);
   const [categoriesList, setCategoriesList] = useState<string[]>([
     "Unskilled",
@@ -100,19 +101,36 @@ export function CTCStructureCalculator() {
     "Highly Skilled",
   ]);
 
-  // Load masters from API
+  // Load masters + Single-Source Active Global Rule Config from API
   useEffect(() => {
     async function loadMasters() {
       try {
-        const res = await apiGet<any>("/payroll/minimum-wages");
-        const data = res?.data || res;
+        const [mwRes, ptRes, ruleRes] = await Promise.all([
+          apiGet<any>("/payroll/minimum-wages").catch(() => null),
+          apiGet<any>("/payroll/pt-slabs").catch(() => null),
+          apiGet<any>("/payroll/rules/active").catch(() => null),
+        ]);
+        const data = mwRes?.data || mwRes;
         if (data) {
           setMinimumWagesList(data.records || (Array.isArray(data) ? data : []));
           if (data.states && data.states.length > 0) setStatesList(data.states);
           if (data.categories && data.categories.length > 0) setCategoriesList(data.categories);
         }
+        const ptData = ptRes?.data || ptRes;
+        if (Array.isArray(ptData)) setPtSlabs(ptData);
+
+        const cfg = ruleRes?.data || ruleRes;
+        if (cfg) {
+          if (cfg.basic_pct != null) setBasicPct(Number(cfg.basic_pct));
+          if (cfg.pf_wage_ceiling != null) setPfWageLimit(Number(cfg.pf_wage_ceiling));
+          if (cfg.pf_employer_rate != null) setEmployerPfPct(Number(cfg.pf_employer_rate));
+          if (cfg.pf_employee_rate != null) setEmployeePfPct(Number(cfg.pf_employee_rate));
+          if (cfg.esic_wage_ceiling != null) setEsicWageLimit(Number(cfg.esic_wage_ceiling));
+          if (cfg.gratuity_rate != null) setGratuityPct(Number(cfg.gratuity_rate));
+          if (cfg.bonus_rate != null) setBonusPct(Number(cfg.bonus_rate));
+        }
       } catch (err) {
-        console.warn("Failed to load minimum wages from API, using fallback catalog:", err);
+        console.warn("Failed to load minimum wages / rules from API, using fallback catalog:", err);
       }
     }
     loadMasters();
@@ -181,6 +199,7 @@ export function CTCStructureCalculator() {
       bonusPct,
       ptApplicable,
       gender,
+      customPtSlabs: ptSlabs,
       tdsMonthly,
       lwfMonthly,
       loanEmiMonthly,
@@ -198,6 +217,7 @@ export function CTCStructureCalculator() {
     isMetro,
     hraApplicable,
     ptApplicable,
+    ptSlabs,
     otherFixedAllowances,
     pfApplicable,
     pfWageLimit,

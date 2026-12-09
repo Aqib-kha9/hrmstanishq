@@ -104,6 +104,7 @@ export function SalaryStructureRoster() {
 
   const [roster, setRoster] = useState<EmployeeRosterRow[]>([]);
   const [minWageCatalog, setMinWageCatalog] = useState<Record<string, Record<string, number>>>({});
+  const [activeRule, setActiveRule] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>("");
   const [companyFilter, setCompanyFilter] = useState<string>("ALL");
@@ -115,6 +116,7 @@ export function SalaryStructureRoster() {
   // Edit Modal State
   const [editingRow, setEditingRow] = useState<EmployeeRosterRow | null>(null);
   const [editStructureMode, setEditStructureMode] = useState<"standard" | "manual">("standard");
+  const [editSyncGlobalRules, setEditSyncGlobalRules] = useState<boolean>(true);
   const [editBasis, setEditBasis] = useState<string>("CTC");
   const [editAmount, setEditAmount] = useState<string>("");
   const [editState, setEditState] = useState<string>("MP");
@@ -142,15 +144,19 @@ export function SalaryStructureRoster() {
   const loadRoster = async () => {
     setLoading(true);
     try {
-      const [res, mwRes] = await Promise.all([
+      const [res, mwRes, ruleRes] = await Promise.all([
         apiGet<any>("/payroll/salary-structures"),
         apiGet<any>("/payroll/minimum-wages").catch(() => null),
+        apiGet<any>("/payroll/rules/active").catch(() => null),
       ]);
       const list = Array.isArray(res) ? res : (res?.data || res?.rows || []);
       setRoster(list);
       const mwData = mwRes?.data || mwRes;
       if (mwData?.matrix) {
         setMinWageCatalog(mwData.matrix);
+      }
+      if (ruleRes?.data || ruleRes) {
+        setActiveRule(ruleRes?.data || ruleRes);
       }
     } catch (err) {
       console.error("Failed to load salary structures roster:", err);
@@ -244,12 +250,22 @@ export function SalaryStructureRoster() {
       state: editState,
       wagesCategory: editCategory,
       minimumWage: editMinWage,
-      basicPct: 0.5,
+      basicPct: Number(activeRule?.basic_pct ?? 0.5),
       isMetro: editIsMetro,
       hraApplicable: editHraApplicable,
-      hraPct: editHraApplicable ? (editIsMetro ? 0.5 : 0.4) : 0,
+      hraPct: editHraApplicable
+        ? (editIsMetro ? Number(activeRule?.hra_metro_pct ?? 0.5) : Number(activeRule?.hra_non_metro_pct ?? 0.4))
+        : 0,
       pfApplicable: editPfApplicable,
+      pfWageLimit: Number(activeRule?.pf_wage_ceiling ?? 15000),
+      employerPfPct: Number(activeRule?.pf_employer_rate ?? 0.13),
+      employeePfPct: Number(activeRule?.pf_employee_rate ?? 0.12),
       esicApplicable: editEsicApplicable,
+      esicWageLimit: Number(activeRule?.esic_wage_ceiling ?? 21000),
+      employerEsicPct: Number(activeRule?.esic_employer_rate ?? 0.0325),
+      employeeEsicPct: Number(activeRule?.esic_employee_rate ?? 0.0075),
+      gratuityPct: Number(activeRule?.gratuity_rate ?? 0.0481),
+      bonusPct: Number(activeRule?.bonus_rate ?? 0.0833),
       bonusApplicable: editBonusApplicable,
       ptApplicable: editPtApplicable,
     });
@@ -281,6 +297,7 @@ export function SalaryStructureRoster() {
     try {
       const payload: Record<string, unknown> = {
         structure_mode: editStructureMode,
+        sync_with_global_rules: editStructureMode === "standard" ? editSyncGlobalRules : false,
         calculation_basis: editBasis,
         amount: parseFloat(editAmount) || 0,
         isMonthly: false,
@@ -330,6 +347,7 @@ export function SalaryStructureRoster() {
     setEditError(null);
     setEditingRow(row);
     setEditStructureMode(row.structureMode === "manual" ? "manual" : "standard");
+    setEditSyncGlobalRules((row as any).syncWithGlobalRules !== false && row.structureMode !== "manual");
     setEditBasis(row.calculationBasis || "CTC");
     setEditAmount(String(row.annualCTC || row.annualGross || 0));
     setEditState(row.state || "MP");
@@ -891,6 +909,23 @@ export function SalaryStructureRoster() {
                   </select>
                 </div>
               </div>
+
+              {editStructureMode === "standard" && (
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px]">
+                  <div>
+                    <span className="font-black text-indigo-950 block">Auto-Sync with Master Global Policy (Single Source)</span>
+                    <span className="text-[10px] text-indigo-700">When Management approves a global rule change, recalculate this employee automatically</span>
+                  </div>
+                  <select
+                    value={editSyncGlobalRules ? "yes" : "no"}
+                    onChange={(e) => setEditSyncGlobalRules(e.target.value === "yes")}
+                    className="h-8 rounded-lg border border-indigo-200 bg-white px-2 text-[11px] font-bold text-indigo-900"
+                  >
+                    <option value="yes">Yes (Rule-Linked)</option>
+                    <option value="no">No (Pinned Exception)</option>
+                  </select>
+                </div>
+              )}
 
               {/* Mandatory Reason of Change */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

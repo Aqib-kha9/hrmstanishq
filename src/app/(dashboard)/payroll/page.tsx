@@ -100,6 +100,7 @@ import { CTCStructureCalculator } from "@/components/payroll/CTCStructureCalcula
 import { SalaryStructureRoster } from "@/components/payroll/SalaryStructureRoster";
 import { MinimumWagesMaster } from "@/components/payroll/MinimumWagesMaster";
 import { SalaryChangeApprovals } from "@/components/payroll/SalaryChangeApprovals";
+import { PayrollRuleEngineHub } from "@/components/payroll/PayrollRuleEngineHub";
 import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 import { exportPayrollWithFormulas } from "@/lib/payroll-export-excel";
 
@@ -120,7 +121,7 @@ export default function PayrollPage() {
         role === "ADMIN" ||
         hasDirectPermission("payroll:approve_salary_change") ||
         hasPermission("PAYROLL", "APPROVE");
-    const [activePayrollTab, setActivePayrollTab] = useState<"ledger" | "roster" | "calculator" | "statutory" | "approvals">("ledger");
+    const [activePayrollTab, setActivePayrollTab] = useState<"ledger" | "roster" | "calculator" | "statutory" | "rules" | "approvals">("ledger");
     const [isConfigOpen, setIsConfigOpen] = useState(false);
 
     const [isSendDialogOpen, setIsSendDialogOpen] = useState(false);
@@ -161,6 +162,7 @@ export default function PayrollPage() {
     const [branches, setBranches] = useState(["All Branches"]);
 
     const [ledger, setLedger] = useState<any[]>([]);
+    const [activeRuleConfig, setActiveRuleConfig] = useState<any>(null);
     const [elapsedDays, setElapsedDays] = useState<number | null>(null);
 
     // Email dispatch state (Req 3.1)
@@ -226,7 +228,11 @@ export default function PayrollPage() {
     const loadLedger = async () => {
         setLoading(true);
         try {
-            const data = await apiGet<{ cycle: any; rows: any[]; companies?: any[]; companyBreakdown?: any[] }>("/payroll/ledger");
+            const [data, ruleRes] = await Promise.all([
+                apiGet<{ cycle: any; rows: any[]; companies?: any[]; companyBreakdown?: any[] }>("/payroll/ledger"),
+                apiGet<any>("/payroll/rules/active").catch(() => null),
+            ]);
+            if (ruleRes?.data || ruleRes) setActiveRuleConfig(ruleRes?.data || ruleRes);
             setLedger(data.rows || []);
             if (data.cycle) {
                 setCycleId(data.cycle.id);
@@ -426,6 +432,7 @@ export default function PayrollPage() {
                 targetEmployees: targetList,
                 cycleName: globalRules.cycle,
                 selectedCompany: selectedCompany,
+                activeRule: activeRuleConfig,
             });
         } catch (err) {
             console.error("Failed to export full calculation payroll excel:", err);
@@ -774,6 +781,19 @@ export default function PayrollPage() {
                     </button>
                     <button
                         type="button"
+                        onClick={() => setActivePayrollTab("rules")}
+                        className={cn(
+                            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                            activePayrollTab === "rules"
+                                ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                                : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                        )}
+                    >
+                        <SlidersHorizontal className="h-4 w-4 text-purple-600" />
+                        Master Rule Engine
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setActivePayrollTab("approvals")}
                         className={cn(
                             "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
@@ -797,6 +817,10 @@ export default function PayrollPage() {
 
                 {activePayrollTab === "statutory" && (
                     <MinimumWagesMaster />
+                )}
+
+                {activePayrollTab === "rules" && (
+                    <PayrollRuleEngineHub onApplied={() => loadLedger()} />
                 )}
 
                 {activePayrollTab === "approvals" && (

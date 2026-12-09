@@ -495,11 +495,13 @@ function OnboardingForm() {
         let cancelled = false;
         async function fetchLookups() {
             try {
-                const [co, of, depts] = await Promise.all([
+                const [co, of, depts, activeRuleRes] = await Promise.all([
                     apiGet<CompanyItem[]>("/companies"),
                     apiGet<OfficeItem[]>("/offices", { limit: 100 }),
                     apiGet<string[]>("/leave/departments").catch(() => []),
+                    apiGet<any>("/payroll/rules/active").catch(() => null),
                 ]);
+                const activeRule = activeRuleRes?.data || activeRuleRes;
                 if (!cancelled) {
                     setCompanies(co);
                     setOffices(of);
@@ -507,12 +509,25 @@ function OnboardingForm() {
                         setDepartmentList((prev) => Array.from(new Set([...prev, ...depts])).sort());
                     }
                     if (!editId) {
-                        if (co.length > 0) {
-                            setFormData((prev) => ({ ...prev, company: co[0].id.toString() }));
-                        }
-                        if (of.length > 0) {
-                            setFormData((prev) => ({ ...prev, location: of[0].id.toString() }));
-                        }
+                        const firstOffice = of[0];
+                        setFormData((prev) => ({
+                            ...prev,
+                            ...(co.length > 0 ? { company: co[0].id.toString() } : {}),
+                            ...(firstOffice ? {
+                                location: firstOffice.id.toString(),
+                                isMetro: (firstOffice.is_metro ?? isMetroLocation(firstOffice.state || firstOffice.city || firstOffice.name || "")) ? "Yes" : "No",
+                            } : {}),
+                            ...(activeRule ? {
+                                pfApplicable: activeRule.pf_enabled_default !== false ? "Yes" : "No",
+                                pfCeiling: activeRule.pf_enforce_ceiling_default !== false ? "Yes" : "No",
+                                pfEmployeeRate: String(activeRule.pf_employee_rate ?? "0.12"),
+                                pfEmployerRate: String(activeRule.pf_employer_rate ?? "0.13"),
+                                esicEmployeeRate: String(activeRule.esic_employee_rate ?? "0.0075"),
+                                esicEmployerRate: String(activeRule.esic_employer_rate ?? "0.0325"),
+                                ptApplicable: activeRule.pt_enabled_default !== false ? "Yes" : "No",
+                                effectiveWorkDays: String(activeRule.default_work_days ?? "26"),
+                            } : {}),
+                        }));
                     } else {
                         try {
                             const [emp, salaryResponse, docsResponse]: any = await Promise.all([
