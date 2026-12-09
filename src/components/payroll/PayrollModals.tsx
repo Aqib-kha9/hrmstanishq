@@ -26,6 +26,7 @@ export function GlobalRulesSheet({
     isOpen, onOpenChange,
     selectedEmployee, setSelectedEmployee,
     globalRules, setGlobalRules,
+    activeRuleConfig,
     handleSalaryUpdate, calculateProductionNet,
     loadLedger
 }: any) {
@@ -106,9 +107,19 @@ export function GlobalRulesSheet({
             ? Math.max(0, Math.min(dynamicDays, Number(manualPayableDays)))
             : Math.max(0, elapsedDays - effectiveAbsent);
 
-        // 50% Basic Salary formula (Req 2.4)
-        const basicSalary = Math.round(fixedGross * 0.50);
-        const hra = hraApplicable ? Math.round(basicSalary * (isMetro ? 0.50 : 0.40)) : 0;
+        const rBasicPct = Number(activeRuleConfig?.basic_pct ?? 0.50);
+        const rHraMetro = Number(activeRuleConfig?.hra_metro_pct ?? 0.50);
+        const rHraNonMetro = Number(activeRuleConfig?.hra_non_metro_pct ?? 0.40);
+        const rPfCap = Number(selectedEmployee?.pfWageLimit ?? activeRuleConfig?.pf_wage_ceiling ?? 15000);
+        const rPfEe = Number(selectedEmployee?.pfEmployeeRate ?? activeRuleConfig?.pf_employee_rate ?? 0.12);
+        const rPfEr = Number(selectedEmployee?.pfEmployerRate ?? activeRuleConfig?.pf_employer_rate ?? 0.13);
+        const rEsicCap = Number(selectedEmployee?.esicWageLimit ?? activeRuleConfig?.esic_wage_ceiling ?? 21000);
+        const rEsicEe = Number(selectedEmployee?.esicEmployeeRate ?? activeRuleConfig?.esic_employee_rate ?? 0.0075);
+        const rEsicEr = Number(selectedEmployee?.esicEmployerRate ?? activeRuleConfig?.esic_employer_rate ?? 0.0325);
+
+        // Unified Basic & Metro/Non-Metro HRA formula
+        const basicSalary = Math.round(fixedGross * rBasicPct);
+        const hra = hraApplicable ? Math.round(basicSalary * (isMetro ? rHraMetro : rHraNonMetro)) : 0;
         const otherAllowance = Math.max(0, fixedGross - (basicSalary + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance));
 
         // Prorated components
@@ -127,21 +138,21 @@ export function GlobalRulesSheet({
         let pf = 0;
         let pfEmployer = 0;
         if (pfApplicable) {
-            const pfBase = pfCeiling ? Math.min(pBasic, 15000) : pBasic;
+            const pfBase = pfCeiling ? Math.min(pBasic, rPfCap) : pBasic;
             if (pfContributionMode === "shared" || pfContributionMode === "employee_only") {
-                pf = Math.round(pfBase * 0.12);
+                pf = Math.round(pfBase * rPfEe);
             }
             if (pfContributionMode === "shared" || pfContributionMode === "employer_only") {
-                pfEmployer = Math.round(pfBase * 0.12);
+                pfEmployer = Math.round(pfBase * rPfEr);
             }
         }
 
-        // ESI (threshold: fixedGross <= 21000)
+        // ESI (threshold from active global rule ceiling)
         let esi = 0;
         let esiEmployer = 0;
-        if (esicApplicable && fixedGross <= 21000) {
-            esi = Math.ceil(totalEarnings * 0.0075);
-            esiEmployer = Math.ceil(totalEarnings * 0.0325);
+        if (esicApplicable && fixedGross <= rEsicCap) {
+            esi = Math.ceil(totalEarnings * rEsicEe);
+            esiEmployer = Math.ceil(totalEarnings * rEsicEr);
         }
 
         // PT

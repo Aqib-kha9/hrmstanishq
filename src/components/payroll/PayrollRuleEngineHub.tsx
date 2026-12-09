@@ -575,6 +575,28 @@ export function PayrollRuleEngineHub({ onApplied }: { onApplied?: () => void }) 
                 </select>
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label className="text-[10px] font-black uppercase text-slate-600">ESIC Calc Base</Label>
+                <select
+                  value={draft.esic_calc_base_default}
+                  onChange={(e) => updateDraft("esic_calc_base_default", e.target.value as "Basic" | "Gross")}
+                  className="h-9 w-full mt-1 rounded-xl border border-slate-200 px-2 text-xs font-bold bg-white"
+                >
+                  <option value="Gross">Monthly Gross</option>
+                  <option value="Basic">Basic Salary</option>
+                </select>
+              </div>
+              <div>
+                <Label className="text-[10px] font-black uppercase text-slate-600">Bonus Wage Cap ₹</Label>
+                <Input
+                  type="number"
+                  value={draft.bonus_wage_ceiling}
+                  onChange={(e) => updateDraft("bonus_wage_ceiling", parseFloat(e.target.value) || 0)}
+                  className="h-9 mt-1 font-bold"
+                />
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>

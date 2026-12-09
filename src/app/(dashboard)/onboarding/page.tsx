@@ -2791,7 +2791,15 @@ function OnboardingForm() {
                                                 <select
                                                     className="w-full h-12 bg-slate-50 border-none rounded-xl px-5 font-black text-[10px] uppercase tracking-widest outline-none"
                                                     value={formData.location}
-                                                    onChange={(e) => updateField("location", e.target.value)}
+                                                    onChange={(e) => {
+                                                        const officeIdVal = e.target.value;
+                                                        updateField("location", officeIdVal);
+                                                        const matchedOffice = offices.find((o) => String(o.id) === String(officeIdVal));
+                                                        if (matchedOffice) {
+                                                            const metro = matchedOffice.is_metro ?? isMetroLocation(matchedOffice.state || matchedOffice.city || matchedOffice.name || "");
+                                                            updateField("isMetro", metro ? "Yes" : "No");
+                                                        }
+                                                    }}
                                                     disabled={loadingLookups}
                                                 >
                                                     {loadingLookups ? (

@@ -302,10 +302,13 @@ export default function PayrollPage() {
 
         const fixedGross = Number(row.fixedGross ?? row.fixed_gross) || 0;
         const resolvedIsMetro = Boolean(row.isMetro ?? row.is_metro ?? isMetroLocation(row.location || row.state || ""));
-        const hraRate = row.hraPct != null ? Number(row.hraPct) : (resolvedIsMetro ? 0.50 : 0.40);
-        // Basic: use stored basic_salary if present, else 50% of CTC/Gross
+        const rBasicPct = Number(activeRuleConfig?.basic_pct ?? 0.50);
+        const rHraMetro = Number(activeRuleConfig?.hra_metro_pct ?? 0.50);
+        const rHraNonMetro = Number(activeRuleConfig?.hra_non_metro_pct ?? 0.40);
+        const hraRate = row.hraPct != null ? Number(row.hraPct) : (resolvedIsMetro ? rHraMetro : rHraNonMetro);
+        // Basic: use stored basic_salary if present, else active rule basic_pct of CTC/Gross
         const storedBasic = Number(row.basicSalary ?? row.basic_salary);
-        const fixedBasic = Number.isFinite(storedBasic) && storedBasic > 0 ? storedBasic : Math.round(fixedGross * 0.50);
+        const fixedBasic = Number.isFinite(storedBasic) && storedBasic > 0 ? storedBasic : Math.round(fixedGross * rBasicPct);
         const hraApplicable = (row.hraApplicable ?? row.hra_applicable) !== false && (row.hraApplicable ?? row.hra_applicable) !== "No";
         const storedHra = Number(row.hra ?? row.fixedHra);
         const fixedHra = !hraApplicable ? 0 : (Number.isFinite(storedHra) && storedHra >= 0 && row.hra != null ? storedHra : Math.round(fixedBasic * hraRate));
@@ -329,15 +332,28 @@ export default function PayrollPage() {
             + (Number(row.bonus) || 0)
             + (Number(row.incentive) || 0);
 
+        const rPfCap = Number(row.pfWageLimit ?? activeRuleConfig?.pf_wage_ceiling ?? 15000);
+        const rPfEe = Number(row.pfEmployeeRate ?? activeRuleConfig?.pf_employee_rate ?? 0.12);
+        const rPfEr = Number(row.pfEmployerRate ?? activeRuleConfig?.pf_employer_rate ?? 0.13);
+        const rEsicCap = Number(row.esicWageLimit ?? activeRuleConfig?.esic_wage_ceiling ?? 21000);
+        const rEsicEe = Number(row.esicEmployeeRate ?? activeRuleConfig?.esic_employee_rate ?? 0.0075);
+        const rEsicEr = Number(row.esicEmployerRate ?? activeRuleConfig?.esic_employer_rate ?? 0.0325);
+
         let pf = 0;
+        let pfEmployer = 0;
         if (row.pfApplicable ?? row.pf_applicable) {
-            const pfBasic = (row.pfCeiling ?? row.pf_ceiling) ? Math.min(basic, 15000) : basic;
-            pf = Math.round(pfBasic * 0.12);
+            const pfBasic = (row.pfCeiling ?? row.pf_ceiling) ? Math.min(basic, rPfCap) : basic;
+            const pfMode = String(row.pfContributionMode ?? "shared").toLowerCase();
+            if (pfMode === "shared" || pfMode === "employee_only") pf = Math.round(pfBasic * rPfEe);
+            if (pfMode === "shared" || pfMode === "employer_only") pfEmployer = Math.round(pfBasic * rPfEr);
         }
 
         let esi = 0;
-        if (row.esicApplicable ?? row.esic_applicable) {
-            esi = Math.ceil(totalEarnings * 0.0075);
+        let esiEmployer = 0;
+        if ((row.esicApplicable ?? row.esic_applicable) && fixedGross <= rEsicCap) {
+            const esicMode = String(row.esicContributionMode ?? "shared").toLowerCase();
+            if (esicMode === "shared" || esicMode === "employee_only") esi = Math.ceil(totalEarnings * rEsicEe);
+            if (esicMode === "shared" || esicMode === "employer_only") esiEmployer = Math.ceil(totalEarnings * rEsicEr);
         }
 
         let pt = 0;
@@ -358,8 +374,6 @@ export default function PayrollPage() {
         const grossDeductions = pf + esi + pt + loanDeduction + otherDeduction;
         const net = totalEarnings - grossDeductions;
 
-        const pfEmployer = pf;
-        const esiEmployer = (row.esicApplicable ?? row.esic_applicable) ? Math.ceil(totalEarnings * 0.0325) : 0;
         const totalMonthlyCTC = totalEarnings + pfEmployer + esiEmployer;
         const annualCTC = totalMonthlyCTC * 12;
         const lop = fixedGross - proratedGross;
@@ -1269,6 +1283,7 @@ export default function PayrollPage() {
                     setSelectedEmployee={setSelectedEmployee}
                     globalRules={globalRules}
                     setGlobalRules={setGlobalRules}
+                    activeRuleConfig={activeRuleConfig}
                     handleSalaryUpdate={handleSalaryUpdate}
                     calculateProductionNet={calculateProductionNet}
                     loadLedger={loadLedger}
