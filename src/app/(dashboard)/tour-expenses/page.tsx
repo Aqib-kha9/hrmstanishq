@@ -175,6 +175,10 @@ export default function TourExpensesPage() {
           approvedBy: r.approver?.name || "",
           rejectedReason: r.rejected_reason || "",
           db_id: r.id,
+          currentLevel: Number(r.current_level || 1),
+          totalLevels: Number(r.total_levels || 1),
+          nextApproverRole: r.next_approver_role || "",
+          approvalChain: Array.isArray(r.approval_chain) ? r.approval_chain : [],
         };
       });
       setExpenses(mapped);
@@ -979,9 +983,16 @@ export default function TourExpensesPage() {
                         <p className="text-base font-black text-slate-900">₹ {exp.amount.toLocaleString()}</p>
                         <p className="text-[7px] font-bold text-slate-300 uppercase">{exp.id}</p>
                       </div>
-                      <Badge className={cn("border-none font-black text-[7px] uppercase tracking-widest px-2 py-1 rounded-lg flex items-center gap-1", statusStyle[exp.status])}>
-                        <Icon className="h-2.5 w-2.5" /> {exp.status}
-                      </Badge>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge className={cn("border-none font-black text-[7px] uppercase tracking-widest px-2 py-1 rounded-lg flex items-center gap-1", statusStyle[exp.status])}>
+                          <Icon className="h-2.5 w-2.5" /> {exp.status}
+                        </Badge>
+                        {exp.status === "Pending" && (exp.totalLevels || 1) > 1 && (
+                          <span className="text-[7.5px] font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded uppercase">
+                            L{exp.currentLevel}/{exp.totalLevels}{exp.nextApproverRole ? ` • ${exp.nextApproverRole}` : ""}
+                          </span>
+                        )}
+                      </div>
                       <ArrowUpRight className="h-3.5 w-3.5 text-slate-200 group-hover:text-slate-500 transition-colors" />
                     </div>
                   </div>
@@ -1184,6 +1195,31 @@ export default function TourExpensesPage() {
                   </div>
                 </div>
                 {/* Actions */}
+                {selected.status === "Pending" && (selected.totalLevels || 1) > 1 && (
+                  <div className="mx-6 mb-3 p-3 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] flex items-center justify-between">
+                    <span className="font-bold text-indigo-900">
+                      Approval Progress: Level {selected.currentLevel} of {selected.totalLevels}
+                      {selected.nextApproverRole ? ` (${selected.nextApproverRole})` : ""}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(selected.approvalChain || []).map((st) => (
+                        <span
+                          key={st.level}
+                          className={cn(
+                            "px-1.5 py-0.5 rounded text-[9px] font-black uppercase",
+                            st.level < (selected.currentLevel || 1)
+                              ? "bg-emerald-100 text-emerald-800"
+                              : st.level === (selected.currentLevel || 1)
+                                ? "bg-indigo-600 text-white"
+                                : "bg-slate-200 text-slate-500"
+                          )}
+                        >
+                          L{st.level}: {st.role_name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="px-6 pb-6 pt-4 border-t border-slate-100 flex gap-2 shrink-0">
                   {selected.status === "Pending" && (
                     <>

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/context/ThemeContext";
 import { apiGet, apiPut } from "@/lib/api-client";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ApprovalMatrixPanel } from "@/components/settings/ApprovalMatrixPanel";
 import {
     Select,
     SelectContent,
@@ -24,7 +25,8 @@ import {
     HelpCircle,
     CreditCard,
     ArrowUpRight,
-    Star
+    Star,
+    GitBranch
 } from "lucide-react";
 import {
     Card,
@@ -141,6 +143,7 @@ export default function SettingsPage() {
                             { value: 'security', label: 'Security', icon: Shield },
                             { value: 'system', label: 'System', icon: SettingsIcon },
                             { value: 'pt_slabs', label: 'PT Slabs', icon: CreditCard },
+                            { value: 'approval_matrix', label: 'Approval Matrix', icon: GitBranch },
                             { value: 'holidays', label: 'Company Holidays', icon: Globe },
                         ].map((tab) => (
                             <TabsTrigger
@@ -612,6 +615,9 @@ export default function SettingsPage() {
                             </DialogFooter>
                         </DialogContent>
                     </Dialog>
+                </TabsContent>
+                <TabsContent value="approval_matrix" className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                    <ApprovalMatrixPanel />
                 </TabsContent>
             </Tabs>
         </div>

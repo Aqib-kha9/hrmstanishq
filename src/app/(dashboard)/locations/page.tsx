@@ -128,6 +128,7 @@ interface OfficeRecord {
     address: string | null;
     city: string | null;
     state: string | null;
+    is_metro?: boolean;
     latitude: number;
     longitude: number;
     radius_meters: number;
@@ -176,6 +177,7 @@ const EMPTY_FORM: Record<string, string> = {
     address: "",
     city: "",
     state: "",
+    is_metro: "false",
     latitude: "",
     longitude: "",
     radius_meters: "50",
@@ -486,6 +488,7 @@ export default function LocationsPage() {
             address: office.address || "",
             city: office.city || "",
             state: office.state || "",
+            is_metro: office.is_metro ? "true" : "false",
             latitude: String(office.latitude),
             longitude: String(office.longitude),
             radius_meters: String(office.radius_meters),
@@ -586,6 +589,7 @@ export default function LocationsPage() {
                 address: form.address?.trim() || null,
                 city: form.city?.trim() || null,
                 state: form.state?.trim() || null,
+                is_metro: form.is_metro === "true",
                 latitude: Number(form.latitude),
                 longitude: Number(form.longitude),
                 radius_meters: Number(form.radius_meters),
@@ -1372,6 +1376,22 @@ export default function LocationsPage() {
                                             className="rounded-xl border-slate-200 h-10 text-xs"
                                         />
                                     </div>
+                                </div>
+
+                                {/* City Metro Classification for HRA */}
+                                <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div>
+                                        <span className="text-xs font-bold text-slate-800 block">Metro City Location (HRA Rule)</span>
+                                        <span className="text-[11px] text-slate-500">Metro: 50% of Basic HRA • Non-Metro: 40% of Basic HRA</span>
+                                    </div>
+                                    <select
+                                        value={form.is_metro || "false"}
+                                        onChange={(e) => updateForm("is_metro", e.target.value)}
+                                        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900"
+                                    >
+                                        <option value="false">Non-Metro (40%)</option>
+                                        <option value="true">Metro (50%)</option>
+                                    </select>
                                 </div>
 
                                 {/* Address */}

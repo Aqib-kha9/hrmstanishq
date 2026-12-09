@@ -99,6 +99,8 @@ import {
 import { CTCStructureCalculator } from "@/components/payroll/CTCStructureCalculator";
 import { SalaryStructureRoster } from "@/components/payroll/SalaryStructureRoster";
 import { MinimumWagesMaster } from "@/components/payroll/MinimumWagesMaster";
+import { SalaryChangeApprovals } from "@/components/payroll/SalaryChangeApprovals";
+import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 import { exportPayrollWithFormulas } from "@/lib/payroll-export-excel";
 
 const getInitials = (name: string) => {
@@ -112,7 +114,13 @@ const getInitials = (name: string) => {
 };
 
 export default function PayrollPage() {
-    const [activePayrollTab, setActivePayrollTab] = useState<"ledger" | "roster" | "calculator" | "statutory">("ledger");
+    const { role, hasPermission, hasDirectPermission } = useRole();
+    const isManagement =
+        role === "SUPER_ADMIN" ||
+        role === "ADMIN" ||
+        hasDirectPermission("payroll:approve_salary_change") ||
+        hasPermission("PAYROLL", "APPROVE");
+    const [activePayrollTab, setActivePayrollTab] = useState<"ledger" | "roster" | "calculator" | "statutory" | "approvals">("ledger");
     const [isConfigOpen, setIsConfigOpen] = useState(false);
 
     const [isSendDialogOpen, setIsSendDialogOpen] = useState(false);
@@ -287,10 +295,14 @@ export default function PayrollPage() {
             : Math.max(0, elapsedDays - effectiveAbsentDays);
 
         const fixedGross = Number(row.fixedGross ?? row.fixed_gross) || 0;
-        // Req 2.4: 50% Basic Salary of CTC/Gross
-        const fixedBasic = Math.round(fixedGross * 0.50);
+        const resolvedIsMetro = Boolean(row.isMetro ?? row.is_metro ?? isMetroLocation(row.location || row.state || ""));
+        const hraRate = row.hraPct != null ? Number(row.hraPct) : (resolvedIsMetro ? 0.50 : 0.40);
+        // Basic: use stored basic_salary if present, else 50% of CTC/Gross
+        const storedBasic = Number(row.basicSalary ?? row.basic_salary);
+        const fixedBasic = Number.isFinite(storedBasic) && storedBasic > 0 ? storedBasic : Math.round(fixedGross * 0.50);
         const hraApplicable = (row.hraApplicable ?? row.hra_applicable) !== false && (row.hraApplicable ?? row.hra_applicable) !== "No";
-        const fixedHra = hraApplicable ? Math.round(fixedBasic * 0.40) : 0;
+        const storedHra = Number(row.hra ?? row.fixedHra);
+        const fixedHra = !hraApplicable ? 0 : (Number.isFinite(storedHra) && storedHra >= 0 && row.hra != null ? storedHra : Math.round(fixedBasic * hraRate));
         const fixedConv = Number(row.conveyance) || 0;
         const fixedMed = Number(row.medicalAllowance ?? row.medical_allowance) || 0;
         const fixedSpec = Number(row.specialAllowance ?? row.special_allowance) || 0;
@@ -324,9 +336,15 @@ export default function PayrollPage() {
 
         let pt = 0;
         if ((row.ptApplicable ?? row.pt_applicable) !== false) {
-            if (proratedGross > 33333) pt = 208;
-            else if (proratedGross > 25000) pt = 167;
-            else if (proratedGross > 15000) pt = 125;
+            if (row.ptDeduction != null && Number.isFinite(Number(row.ptDeduction))) {
+                pt = Number(row.ptDeduction);
+            } else {
+                pt = calculateProfessionalTax(
+                    proratedGross,
+                    String(row.state || row.officeState || row.location || "MP"),
+                    String(row.gender || "Male")
+                );
+            }
         }
 
         const loanDeduction = Number(row.loanDeduction ?? row.loan_deduction) || 0;
@@ -754,6 +772,19 @@ export default function PayrollPage() {
                         <ShieldCheck className="h-4 w-4 text-blue-600" />
                         Minimum Wages & PT Master
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setActivePayrollTab("approvals")}
+                        className={cn(
+                            "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer",
+                            activePayrollTab === "approvals"
+                                ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                                : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                        )}
+                    >
+                        <CheckCircle2 className="h-4 w-4 text-indigo-600" />
+                        Management Approvals {isManagement ? "(Review)" : "(Status)"}
+                    </button>
                 </div>
 
                 {activePayrollTab === "roster" && (
@@ -766,6 +797,10 @@ export default function PayrollPage() {
 
                 {activePayrollTab === "statutory" && (
                     <MinimumWagesMaster />
+                )}
+
+                {activePayrollTab === "approvals" && (
+                    <SalaryChangeApprovals onApproved={() => loadLedger()} />
                 )}
 
                 {activePayrollTab === "ledger" && (

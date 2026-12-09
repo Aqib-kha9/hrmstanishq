@@ -15,6 +15,8 @@ import {
     MapPin, Eye, Users, ChevronDown
 } from "lucide-react";
 import { apiGet, apiPatch, apiPut, getToken } from "@/lib/api-client";
+import { useRole } from "@/context/RoleContext";
+import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 import { cn } from "@/lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -27,8 +29,16 @@ export function GlobalRulesSheet({
     handleSalaryUpdate, calculateProductionNet,
     loadLedger
 }: any) {
+    const { role, hasPermission, hasDirectPermission } = useRole();
+    const isManagement =
+        role === "SUPER_ADMIN" ||
+        role === "ADMIN" ||
+        hasDirectPermission("payroll:approve_salary_change") ||
+        hasPermission("PAYROLL", "APPROVE");
+
     // Local editable fields for selected employee
     const [fixedGross, setFixedGross] = useState<number>(0);
+    const [isMetro, setIsMetro] = useState<boolean>(false);
     const [hraApplicable, setHraApplicable] = useState<boolean>(true);
     const [pfApplicable, setPfApplicable] = useState<boolean>(true);
     const [pfCeiling, setPfCeiling] = useState<boolean>(true);
@@ -39,6 +49,7 @@ export function GlobalRulesSheet({
     const [specialAllowance, setSpecialAllowance] = useState<number>(0);
     const [conveyance, setConveyance] = useState<number>(0);
     const [medicalAllowance, setMedicalAllowance] = useState<number>(0);
+    const [salaryChangeReason, setSalaryChangeReason] = useState<string>("");
 
     const [manualPayableDays, setManualPayableDays] = useState<string>("");
     const [leaveAdjustmentDays, setLeaveAdjustmentDays] = useState<number>(0);
@@ -56,7 +67,9 @@ export function GlobalRulesSheet({
     useEffect(() => {
         if (selectedEmployee) {
             setFixedGross(Number(selectedEmployee.fixedGross ?? selectedEmployee.fixed_gross) || 0);
+            setIsMetro(Boolean(selectedEmployee.isMetro ?? selectedEmployee.is_metro ?? isMetroLocation(selectedEmployee.location || selectedEmployee.state || "")));
             setHraApplicable((selectedEmployee.hraApplicable ?? selectedEmployee.hra_applicable) !== false);
+            setSalaryChangeReason("");
             setPfApplicable((selectedEmployee.pfApplicable ?? selectedEmployee.pf_applicable) !== false);
             setPfCeiling((selectedEmployee.pfCeiling ?? selectedEmployee.pf_ceiling) !== false);
             setPfContributionMode(selectedEmployee.pfContributionMode ?? selectedEmployee.pf_contribution_mode ?? "shared");
@@ -95,7 +108,7 @@ export function GlobalRulesSheet({
 
         // 50% Basic Salary formula (Req 2.4)
         const basicSalary = Math.round(fixedGross * 0.50);
-        const hra = hraApplicable ? Math.round(basicSalary * 0.40) : 0;
+        const hra = hraApplicable ? Math.round(basicSalary * (isMetro ? 0.50 : 0.40)) : 0;
         const otherAllowance = Math.max(0, fixedGross - (basicSalary + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance));
 
         // Prorated components
@@ -134,9 +147,11 @@ export function GlobalRulesSheet({
         // PT
         let pt = 0;
         if (ptApplicable) {
-            if (fixedGross > 33333) pt = 208;
-            else if (fixedGross > 25000) pt = 150;
-            else if (fixedGross > 15000) pt = 100;
+            pt = calculateProfessionalTax(
+                proratedGross,
+                String(selectedEmployee?.state || selectedEmployee?.location || "MP"),
+                String(selectedEmployee?.gender || "Male")
+            );
         }
 
         const loanDeduction = Number(selectedEmployee?.loanDeduction) || 0;
@@ -185,11 +200,27 @@ export function GlobalRulesSheet({
             };
             await apiPatch(`/payroll/entry/${selectedEmployee.id}`, entryPayload);
 
-            // 2. Update Employee Salary Structure (if employeeId exists)
+            // 2. Update Employee Salary Structure ONLY if user modified structure fields AND provided mandatory Reason for Change
             const empId = selectedEmployee.employeeId || selectedEmployee.employee_id;
-            if (empId) {
+            const origGross = Number(selectedEmployee.fixedGross ?? selectedEmployee.fixed_gross) || 0;
+            const origMetro = Boolean(selectedEmployee.isMetro ?? selectedEmployee.is_metro ?? isMetroLocation(selectedEmployee.location || selectedEmployee.state || ""));
+            const salaryModified =
+                fixedGross !== origGross ||
+                isMetro !== origMetro ||
+                hraApplicable !== ((selectedEmployee.hraApplicable ?? selectedEmployee.hra_applicable) !== false) ||
+                pfApplicable !== ((selectedEmployee.pfApplicable ?? selectedEmployee.pf_applicable) !== false) ||
+                esicApplicable !== Boolean(selectedEmployee.esicApplicable ?? selectedEmployee.esic_applicable) ||
+                ptApplicable !== ((selectedEmployee.ptApplicable ?? selectedEmployee.pt_applicable) !== false);
+
+            if (empId && salaryModified) {
+                if (!salaryChangeReason.trim()) {
+                    alert("Prior Management Approval Policy: Please provide a mandatory Reason for Change before modifying salary structure.");
+                    setSaving(false);
+                    return;
+                }
                 const salaryPayload: any = {
                     fixed_gross: fixedGross,
+                    is_metro: isMetro,
                     hra_applicable: hraApplicable,
                     pf_applicable: pfApplicable,
                     pf_ceiling: pfCeiling,
@@ -199,9 +230,14 @@ export function GlobalRulesSheet({
                     performance_allowance: performanceAllowance,
                     special_allowance: specialAllowance,
                     conveyance: conveyance,
-                    medical_allowance: medicalAllowance
+                    medical_allowance: medicalAllowance,
+                    change_type: "RESTRUCTURE",
+                    reason: salaryChangeReason.trim(),
                 };
-                await apiPut(`/employees/${empId}/salary`, salaryPayload);
+                const res: any = await apiPut(`/employees/${empId}/salary`, salaryPayload);
+                if (res?.pending_approval) {
+                    alert(res.message || "Salary change request submitted for prior Management Approval.");
+                }
             }
 
             if (loadLedger) await loadLedger();
@@ -322,7 +358,7 @@ export function GlobalRulesSheet({
                                             <span className="font-bold text-slate-800 text-sm">₹{calc.basicSalary.toLocaleString()}</span>
                                         </div>
                                         <div className="p-2.5 rounded-lg bg-white border border-slate-100">
-                                            <span className="text-[10px] text-slate-400 block uppercase font-medium">HRA ({hraApplicable ? "40%" : "0%"})</span>
+                                            <span className="text-[10px] text-slate-400 block uppercase font-medium">HRA ({hraApplicable ? (isMetro ? "50% Metro" : "40% Non-Metro") : "0%"})</span>
                                             <span className="font-bold text-slate-800 text-sm">₹{calc.hra.toLocaleString()}</span>
                                         </div>
                                         <div className="p-2.5 rounded-lg bg-white border border-slate-100">
@@ -336,11 +372,27 @@ export function GlobalRulesSheet({
                                 <div className="space-y-3 pt-2">
                                     <Label className="text-xs font-semibold text-slate-800 block">Statutory Compliance Rules</Label>
                                     
+                                    {/* Metro vs Non-Metro */}
+                                    <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white">
+                                        <div>
+                                            <span className="text-xs font-semibold text-slate-800 block">City Type (HRA %)</span>
+                                            <span className="text-[11px] text-slate-500">Metro: 50% of Basic • Non-Metro: 40% of Basic</span>
+                                        </div>
+                                        <select
+                                            value={isMetro ? "metro" : "non-metro"}
+                                            onChange={(e) => setIsMetro(e.target.value === "metro")}
+                                            className="h-8 rounded-lg border border-slate-200 px-2.5 text-xs font-bold bg-slate-50"
+                                        >
+                                            <option value="non-metro">Non-Metro (40%)</option>
+                                            <option value="metro">Metro (50%)</option>
+                                        </select>
+                                    </div>
+
                                     {/* HRA */}
                                     <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer transition-all">
                                         <div>
                                             <span className="text-xs font-semibold text-slate-800 block">House Rent Allowance (HRA)</span>
-                                            <span className="text-[11px] text-slate-500">40% of Basic salary component</span>
+                                            <span className="text-[11px] text-slate-500">{isMetro ? "50% (Metro)" : "40% (Non-Metro)"} of Basic salary component</span>
                                         </div>
                                         <input
                                             type="checkbox"
@@ -421,6 +473,23 @@ export function GlobalRulesSheet({
                                             className="h-4 w-4 rounded text-slate-900 border-slate-300 focus:ring-slate-900 cursor-pointer"
                                         />
                                     </label>
+
+                                    {/* Mandatory Reason for Salary Structure Change */}
+                                    <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+                                        <Label className="text-[11px] font-bold text-amber-900 block">
+                                            Reason for Salary Structure Change <span className="text-rose-600">*</span>
+                                        </Label>
+                                        <Input
+                                            value={salaryChangeReason}
+                                            onChange={(e) => setSalaryChangeReason(e.target.value)}
+                                            placeholder={
+                                                isManagement
+                                                    ? "Mandatory audit reason (applies immediately for Management)..."
+                                                    : "Mandatory reason (queues change for Prior Management Approval)..."
+                                            }
+                                            className="h-9 rounded-lg bg-white border-amber-300 text-xs"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         )}

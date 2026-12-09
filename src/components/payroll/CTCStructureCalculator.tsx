@@ -59,6 +59,9 @@ export function CTCStructureCalculator() {
   // Percentage & Ceiling Configuration
   const [basicPct, setBasicPct] = useState<number>(0.50);
   const [hraPct, setHraPct] = useState<number>(0.40);
+  const [isMetro, setIsMetro] = useState<boolean>(false);
+  const [hraApplicable, setHraApplicable] = useState<boolean>(true);
+  const [ptApplicable, setPtApplicable] = useState<boolean>(true);
   const [otherFixedAllowances, setOtherFixedAllowances] = useState<number>(0);
 
   // PF Configuration
@@ -161,7 +164,9 @@ export function CTCStructureCalculator() {
       wagesCategory,
       minimumWage: currentMinimumWage,
       basicPct,
-      hraPct,
+      hraPct: hraApplicable ? (isMetro ? 0.50 : 0.40) : 0,
+      isMetro,
+      hraApplicable,
       otherFixedAllowances,
       pfApplicable,
       pfWageLimit,
@@ -174,7 +179,7 @@ export function CTCStructureCalculator() {
       gratuityPct,
       bonusApplicable,
       bonusPct,
-      ptApplicable: true,
+      ptApplicable,
       gender,
       tdsMonthly,
       lwfMonthly,
@@ -190,6 +195,9 @@ export function CTCStructureCalculator() {
     currentMinimumWage,
     basicPct,
     hraPct,
+    isMetro,
+    hraApplicable,
+    ptApplicable,
     otherFixedAllowances,
     pfApplicable,
     pfWageLimit,
@@ -708,6 +716,59 @@ export function CTCStructureCalculator() {
                 </Badge>
               </div>
 
+              {/* Metro vs Non-Metro & HRA Rules */}
+              <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-black text-slate-900 text-xs block">City Type (HRA Rule)</span>
+                    <span className="text-[9px] text-slate-500 font-medium">Metro: 50% of Basic • Non-Metro: 40% of Basic</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => { setIsMetro(false); setHraPct(0.40); }}
+                      className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase transition-colors cursor-pointer ${
+                        !isMetro ? "bg-blue-700 text-white" : "bg-white border text-slate-600"
+                      }`}
+                    >
+                      Non-Metro (40%)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setIsMetro(true); setHraPct(0.50); }}
+                      className={`px-2.5 py-1 rounded-md text-[9px] font-black uppercase transition-colors cursor-pointer ${
+                        isMetro ? "bg-blue-700 text-white" : "bg-white border text-slate-600"
+                      }`}
+                    >
+                      Metro (50%)
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-blue-100">
+                  <span className="text-[10px] font-bold text-slate-700">HRA Applicable</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setHraApplicable(true)}
+                      className={`px-2.5 py-0.5 rounded text-[9px] font-black uppercase cursor-pointer ${
+                        hraApplicable ? "bg-blue-600 text-white" : "bg-white border text-slate-600"
+                      }`}
+                    >
+                      Yes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHraApplicable(false)}
+                      className={`px-2.5 py-0.5 rounded text-[9px] font-black uppercase cursor-pointer ${
+                        !hraApplicable ? "bg-slate-700 text-white" : "bg-white border text-slate-600"
+                      }`}
+                    >
+                      No
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Basic % & HRA % */}
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
@@ -722,7 +783,7 @@ export function CTCStructureCalculator() {
                     />
                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">%</span>
                   </div>
-                  <span className="text-[9px] text-slate-400 mt-0.5 block">Wage Code: Min 50%</span>
+                  <span className="text-[9px] text-slate-400 mt-0.5 block">Govt Standard: 50% of CTC</span>
                 </div>
 
                 <div>
@@ -731,13 +792,13 @@ export function CTCStructureCalculator() {
                     <Input
                       type="number"
                       step="0.01"
-                      value={hraPct * 100}
-                      onChange={(e) => setHraPct((parseFloat(e.target.value) || 0) / 100)}
-                      className="h-9 text-xs font-bold pr-7 bg-white border-slate-200"
+                      value={hraApplicable ? (isMetro ? 50 : 40) : 0}
+                      readOnly
+                      className="h-9 text-xs font-bold pr-7 bg-slate-100 border-slate-200 text-slate-700 cursor-not-allowed"
                     />
                     <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">%</span>
                   </div>
-                  <span className="text-[9px] text-slate-400 mt-0.5 block">40% Non-Metro / 50% Metro</span>
+                  <span className="text-[9px] text-slate-400 mt-0.5 block">Auto: 40% Non-Metro / 50% Metro</span>
                 </div>
               </div>
             </CardContent>
@@ -885,6 +946,34 @@ export function CTCStructureCalculator() {
                 </div>
               </div>
 
+              {/* PT Row */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                <div>
+                  <span className="font-black text-slate-900 text-xs block">Professional Tax (PT — {state})</span>
+                  <span className="text-[9px] text-slate-500 font-medium">Local state statutory slab deduction</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPtApplicable(true)}
+                    className={`px-3 py-1 rounded-md text-[9px] font-black uppercase transition-colors cursor-pointer ${
+                      ptApplicable ? "bg-blue-600 text-white" : "bg-white border text-slate-600"
+                    }`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPtApplicable(false)}
+                    className={`px-3 py-1 rounded-md text-[9px] font-black uppercase transition-colors cursor-pointer ${
+                      !ptApplicable ? "bg-slate-700 text-white" : "bg-white border text-slate-600"
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+
               {/* Gratuity Row */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                 <div>
@@ -941,6 +1030,23 @@ export function CTCStructureCalculator() {
             </CardHeader>
 
             <CardContent className="p-0">
+              {/* Statutory Compliance Box */}
+              {calcResult.meta.compliance && !calcResult.meta.compliance.compliant && (
+                <div className="m-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="font-black uppercase tracking-wide block">
+                      Statutory Compliance Check
+                    </strong>
+                    <ul className="text-[11px] list-disc pl-4 mt-1 space-y-0.5">
+                      {calcResult.meta.compliance.issues.map((issue, idx) => (
+                        <li key={idx}>{issue}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
               {/* Negative Special Allowance Alert */}
               {calcResult.meta.isSpecialAllowanceNegative && (
                 <div className="m-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">

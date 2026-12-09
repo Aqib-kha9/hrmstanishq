@@ -599,6 +599,10 @@ export default function LeavePage() {
                     remarks: r.remarks || "",
                     empCode: emp.emp_code || "",
                     employeeInitials: (emp.name || "U").charAt(0).toUpperCase(),
+                    currentLevel: Number(r.current_level || 1),
+                    totalLevels: Number(r.total_levels || 1),
+                    nextApproverRole: r.next_approver_role || "",
+                    approvalChain: Array.isArray(r.approval_chain) ? r.approval_chain : [],
                 };
             });
             setLogs(rows);
@@ -1965,13 +1969,20 @@ export default function LeavePage() {
                                                     </div>
                                                 </td>
                                                 <td className="py-5 px-4">
-                                                    <Badge className={cn(
-                                                        "border-none font-black text-[8px] uppercase tracking-widest px-3 h-6 rounded-lg shadow-sm",
-                                                        row.status === 'Approved' || row.status === 'Verified' ? 'bg-[#D1FAE5] text-emerald-600' :
-                                                            row.status === 'Pending' ? 'bg-[#FEF3C7] text-amber-600' : 'bg-rose-50 text-rose-600'
-                                                    )}>
-                                                        {row.status}
-                                                    </Badge>
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <Badge className={cn(
+                                                            "border-none font-black text-[8px] uppercase tracking-widest px-3 h-6 rounded-lg shadow-sm",
+                                                            row.status === 'Approved' || row.status === 'Verified' ? 'bg-[#D1FAE5] text-emerald-600' :
+                                                                row.status === 'Pending' ? 'bg-[#FEF3C7] text-amber-600' : 'bg-rose-50 text-rose-600'
+                                                        )}>
+                                                            {row.status}
+                                                        </Badge>
+                                                        {row.status === 'Pending' && Number(row.totalLevels) > 1 && (
+                                                            <span className="text-[8px] font-black text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded uppercase tracking-wider">
+                                                                L{row.currentLevel}/{row.totalLevels}{row.nextApproverRole ? ` • ${row.nextApproverRole}` : ''}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="py-5 px-4 text-right">
                                                     <DropdownMenu>

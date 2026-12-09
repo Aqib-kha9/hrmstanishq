@@ -47,6 +47,10 @@ export interface Expense {
   rejectedReason?: string;
   company?: string;
   db_id?: number | string;
+  currentLevel?: number;
+  totalLevels?: number;
+  nextApproverRole?: string;
+  approvalChain?: Array<{ level: number; label: string; role_name: string }>;
 }
 
 export const INITIAL_EXPENSES: Expense[] = [

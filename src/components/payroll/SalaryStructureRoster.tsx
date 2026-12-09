@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { apiGet, apiPut, apiPost, getToken } from "@/lib/api-client";
+import { useRole } from "@/context/RoleContext";
+import { calculateSalaryStructure, validateSalaryCompliance } from "@/lib/salaryCalculatorEngine";
 import {
   Users,
   Search,
@@ -20,6 +22,8 @@ import {
   ChevronRight,
   TrendingDown,
   TrendingUp,
+  Lock,
+  ShieldAlert,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -77,23 +81,56 @@ interface EmployeeRosterRow {
   pfApplicable: boolean;
   esicApplicable: boolean;
   bonusApplicable: boolean;
+  isMetro?: boolean;
+  hraPct?: number;
+  hraApplicable?: boolean;
+  structureMode?: string;
+  ptMonthly?: number;
+  ptApplicable?: boolean;
+  compliance?: { compliant: boolean; issues: string[]; warnings?: string[]; hraRule?: string };
 }
 
 export function SalaryStructureRoster() {
+  const { role, hasPermission, hasDirectPermission } = useRole();
+  const isManagement =
+    role === "SUPER_ADMIN" ||
+    role === "ADMIN" ||
+    hasDirectPermission("payroll:approve_salary_change") ||
+    hasPermission("PAYROLL", "APPROVE");
+  const canRequestSalaryChange =
+    isManagement ||
+    hasDirectPermission("payroll:manage_salary_request") ||
+    hasPermission("PAYROLL", "UPDATE");
+
   const [roster, setRoster] = useState<EmployeeRosterRow[]>([]);
+  const [minWageCatalog, setMinWageCatalog] = useState<Record<string, Record<string, number>>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>("");
   const [companyFilter, setCompanyFilter] = useState<string>("ALL");
   const [stateFilter, setStateFilter] = useState<string>("ALL");
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [statusNotice, setStatusNotice] = useState<{ type: "success" | "pending" | "error"; text: string } | null>(null);
   const itemsPerPage = 15;
 
   // Edit Modal State
   const [editingRow, setEditingRow] = useState<EmployeeRosterRow | null>(null);
+  const [editStructureMode, setEditStructureMode] = useState<"standard" | "manual">("standard");
   const [editBasis, setEditBasis] = useState<string>("CTC");
   const [editAmount, setEditAmount] = useState<string>("");
   const [editState, setEditState] = useState<string>("MP");
   const [editCategory, setEditCategory] = useState<string>("Skilled");
+  const [editIsMetro, setEditIsMetro] = useState<boolean>(false);
+  const [editHraApplicable, setEditHraApplicable] = useState<boolean>(true);
+  const [editPfApplicable, setEditPfApplicable] = useState<boolean>(false);
+  const [editEsicApplicable, setEditEsicApplicable] = useState<boolean>(false);
+  const [editPtApplicable, setEditPtApplicable] = useState<boolean>(true);
+  const [editBonusApplicable, setEditBonusApplicable] = useState<boolean>(false);
+  const [editManualBasic, setEditManualBasic] = useState<string>("");
+  const [editManualHra, setEditManualHra] = useState<string>("");
+  const [editManualSpecial, setEditManualSpecial] = useState<string>("");
+  const [editChangeType, setEditChangeType] = useState<string>("RESTRUCTURE");
+  const [editReason, setEditReason] = useState<string>("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
 
   // Import Modal State
@@ -105,9 +142,16 @@ export function SalaryStructureRoster() {
   const loadRoster = async () => {
     setLoading(true);
     try {
-      const res = await apiGet<any>("/payroll/salary-structures");
+      const [res, mwRes] = await Promise.all([
+        apiGet<any>("/payroll/salary-structures"),
+        apiGet<any>("/payroll/minimum-wages").catch(() => null),
+      ]);
       const list = Array.isArray(res) ? res : (res?.data || res?.rows || []);
       setRoster(list);
+      const mwData = mwRes?.data || mwRes;
+      if (mwData?.matrix) {
+        setMinWageCatalog(mwData.matrix);
+      }
     } catch (err) {
       console.error("Failed to load salary structures roster:", err);
     } finally {
@@ -161,26 +205,121 @@ export function SalaryStructureRoster() {
 
   const fmt = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
+  const availableStates = useMemo(() => {
+    const keys = Object.keys(minWageCatalog);
+    return keys.length > 0 ? keys : ["MP", "Lucknow", "Rajsthan", "Nagpur"];
+  }, [minWageCatalog]);
+
+  const editMinWage = useMemo(() => {
+    return minWageCatalog[editState]?.[editCategory] || editingRow?.minimumWageMonthly || 15294;
+  }, [minWageCatalog, editState, editCategory, editingRow]);
+
+  const editPreview = useMemo(() => {
+    if (!editingRow) return null;
+    if (editStructureMode === "manual") {
+      const basicM = parseFloat(editManualBasic) || 0;
+      const hraM = editHraApplicable ? (parseFloat(editManualHra) || 0) : 0;
+      const specM = parseFloat(editManualSpecial) || 0;
+      const grossM = Math.max(0, basicM + hraM + specM);
+      const compliance = validateSalaryCompliance({
+        grossMonthly: grossM,
+        basicMonthly: basicM,
+        hraMonthly: hraM,
+        minimumWageMonthly: editMinWage,
+        isMetro: editIsMetro,
+        hraApplicable: editHraApplicable,
+        esicApplicable: editEsicApplicable,
+      });
+      return {
+        grossMonthly: grossM,
+        basicMonthly: basicM,
+        hraMonthly: hraM,
+        compliance,
+      };
+    }
+    const res = calculateSalaryStructure({
+      basis: editBasis as "CTC" | "Gross" | "Net Take Home",
+      amount: parseFloat(editAmount) || 0,
+      isMonthly: false,
+      state: editState,
+      wagesCategory: editCategory,
+      minimumWage: editMinWage,
+      basicPct: 0.5,
+      isMetro: editIsMetro,
+      hraApplicable: editHraApplicable,
+      hraPct: editHraApplicable ? (editIsMetro ? 0.5 : 0.4) : 0,
+      pfApplicable: editPfApplicable,
+      esicApplicable: editEsicApplicable,
+      bonusApplicable: editBonusApplicable,
+      ptApplicable: editPtApplicable,
+    });
+    return {
+      grossMonthly: res.monthly.gross,
+      basicMonthly: res.monthly.basic,
+      hraMonthly: res.monthly.hra,
+      compliance: res.meta.compliance,
+    };
+  }, [
+    editingRow, editStructureMode, editBasis, editAmount, editState, editCategory,
+    editMinWage, editIsMetro, editHraApplicable, editPfApplicable, editEsicApplicable,
+    editBonusApplicable, editPtApplicable, editManualBasic, editManualHra, editManualSpecial,
+  ]);
+
   // Handle Edit Save
   const handleSaveEdit = async () => {
     if (!editingRow) return;
+    setEditError(null);
+    if (editingRow.structureId && !editReason.trim()) {
+      setEditError("Prior Management Approval policy: Please provide a mandatory Reason for Change.");
+      return;
+    }
+    if (editPreview?.compliance && !editPreview.compliance.compliant) {
+      setEditError(editPreview.compliance.issues.join(" "));
+      return;
+    }
     setSavingEdit(true);
     try {
-      await apiPut(`/payroll/salary-structures/${editingRow.employeeId}`, {
+      const payload: Record<string, unknown> = {
+        structure_mode: editStructureMode,
         calculation_basis: editBasis,
         amount: parseFloat(editAmount) || 0,
         isMonthly: false,
         state: editState,
         wages_category: editCategory,
-        pf_applicable: editingRow.pfApplicable,
-        esic_applicable: editingRow.esicApplicable,
-        bonus_applicable: editingRow.bonusApplicable,
+        is_metro: editIsMetro,
+        hra_applicable: editHraApplicable,
+        hra_pct: editHraApplicable ? (editIsMetro ? 0.5 : 0.4) : 0,
+        pf_applicable: editPfApplicable,
+        esic_applicable: editEsicApplicable,
+        pt_applicable: editPtApplicable,
+        bonus_applicable: editBonusApplicable,
         current_take_home: editingRow.currentTakeHomeMonthly,
-      });
+        change_type: editChangeType,
+        reason: editReason.trim(),
+      };
+      if (editStructureMode === "manual") {
+        payload.basic_salary = parseFloat(editManualBasic) || 0;
+        payload.hra = editHraApplicable ? (parseFloat(editManualHra) || 0) : 0;
+        payload.special_allowance = parseFloat(editManualSpecial) || 0;
+      }
+
+      const res = await apiPut<any>(`/payroll/salary-structures/${editingRow.employeeId}`, payload);
       setEditingRow(null);
-      await loadRoster();
-    } catch (err) {
+      if (res?.pending_approval) {
+        setStatusNotice({
+          type: "pending",
+          text: res?.message || `Salary change request for ${editingRow.name} submitted for prior Management Approval.`,
+        });
+      } else {
+        setStatusNotice({
+          type: "success",
+          text: `Salary structure updated for ${editingRow.name}.`,
+        });
+        await loadRoster();
+      }
+    } catch (err: any) {
       console.error("Error updating structure:", err);
+      setEditError(err?.message || "Failed to update salary structure.");
     } finally {
       setSavingEdit(false);
     }
@@ -188,11 +327,24 @@ export function SalaryStructureRoster() {
 
   // Open Edit Modal
   const openEditModal = (row: EmployeeRosterRow) => {
+    setEditError(null);
     setEditingRow(row);
+    setEditStructureMode(row.structureMode === "manual" ? "manual" : "standard");
     setEditBasis(row.calculationBasis || "CTC");
     setEditAmount(String(row.annualCTC || row.annualGross || 0));
     setEditState(row.state || "MP");
     setEditCategory(row.wagesCategory || "Skilled");
+    setEditIsMetro(Boolean(row.isMetro));
+    setEditHraApplicable(row.hraApplicable !== false);
+    setEditPfApplicable(Boolean(row.pfApplicable));
+    setEditEsicApplicable(Boolean(row.esicApplicable));
+    setEditPtApplicable(row.ptApplicable !== false);
+    setEditBonusApplicable(Boolean(row.bonusApplicable));
+    setEditManualBasic(String(row.monthlyBasic || 0));
+    setEditManualHra(String(row.monthlyHra || 0));
+    setEditManualSpecial(String(row.monthlySpecialAllowance || 0));
+    setEditChangeType("RESTRUCTURE");
+    setEditReason("");
   };
 
   // Handle Excel Upload
@@ -261,14 +413,16 @@ export function SalaryStructureRoster() {
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsImportModalOpen(true)}
-            className="h-9 px-3.5 rounded-xl border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-blue-800 text-xs font-black uppercase tracking-wider cursor-pointer shadow-xs"
-          >
-            <Upload className="h-3.5 w-3.5 mr-1.5" /> Import Client Excel
-          </Button>
+          {isManagement && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportModalOpen(true)}
+              className="h-9 px-3.5 rounded-xl border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-blue-800 text-xs font-black uppercase tracking-wider cursor-pointer shadow-xs"
+            >
+              <Upload className="h-3.5 w-3.5 mr-1.5" /> Import Client Excel
+            </Button>
+          )}
           <Button
             size="sm"
             onClick={handleExportRoster}
@@ -278,6 +432,27 @@ export function SalaryStructureRoster() {
           </Button>
         </div>
       </div>
+
+      {statusNotice && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 ${
+            statusNotice.type === "pending"
+              ? "bg-amber-50 border-amber-200 text-amber-900"
+              : statusNotice.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                : "bg-rose-50 border-rose-200 text-rose-900"
+          }`}
+        >
+          <span className="font-bold">{statusNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="text-[10px] font-black uppercase underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* ── SEARCH & FILTER CONTROLS ── */}
       <div className="flex flex-col md:flex-row items-center gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
@@ -480,15 +655,21 @@ export function SalaryStructureRoster() {
 
                       {/* Action */}
                       <td className="py-3 px-4 text-center">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEditModal(row)}
-                          className="h-7 w-7 p-0 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
-                          title="Edit Salary Structure"
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                        </Button>
+                        {canRequestSalaryChange ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditModal(row)}
+                            className="h-7 w-7 p-0 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                            title={isManagement ? "Edit Salary Structure" : "Request Salary Structure Change"}
+                          >
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : (
+                          <span title="Salary components locked">
+                            <Lock className="h-3.5 w-3.5 text-slate-300 mx-auto" />
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -533,41 +714,104 @@ export function SalaryStructureRoster() {
       {/* ── EDIT SALARY STRUCTURE MODAL ── */}
       {editingRow && (
         <Dialog open={!!editingRow} onOpenChange={(open) => !open && setEditingRow(null)}>
-          <DialogContent className="max-w-[540px] p-6 rounded-3xl bg-white border border-slate-200 shadow-2xl">
+          <DialogContent className="max-w-[600px] max-h-[90vh] overflow-y-auto p-6 rounded-3xl bg-white border border-slate-200 shadow-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-black uppercase text-slate-900 tracking-tight">
-                Update Salary Structure: {editingRow.name}
+                {isManagement ? "Update Salary Structure" : "Request Salary Structure Change"}: {editingRow.name}
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
                 Emp Code: {editingRow.empCode} • {editingRow.companyName} • {editingRow.designation}
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 py-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-[10px] font-black uppercase text-slate-600">Calculation Basis</Label>
-                  <select
-                    value={editBasis}
-                    onChange={(e) => setEditBasis(e.target.value)}
-                    className="h-9 w-full mt-1 text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 text-slate-900"
-                  >
-                    <option value="CTC">CTC (Cost to Company)</option>
-                    <option value="Gross">Gross Salary</option>
-                    <option value="Net Take Home">Net Take-Home</option>
-                  </select>
+            <div className="space-y-4 py-2 text-xs">
+              {!isManagement && editingRow.structureId && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-start gap-2">
+                  <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Prior Management Approval Required:</strong> Live salary changes are restricted. Submitting this form queues a proposal for Management review with your mandatory Reason for Change.
+                  </span>
                 </div>
+              )}
 
-                <div>
-                  <Label className="text-[10px] font-black uppercase text-slate-600">Annual Target Amount (₹)</Label>
-                  <Input
-                    type="number"
-                    value={editAmount}
-                    onChange={(e) => setEditAmount(e.target.value)}
-                    className="h-9 mt-1 text-xs font-bold bg-white border-slate-200"
-                  />
-                </div>
+              {/* Mode Selector: Standard vs Manual */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditStructureMode("standard")}
+                  className={`py-2 text-[10px] font-black uppercase rounded-lg cursor-pointer ${
+                    editStructureMode === "standard" ? "bg-blue-900 text-white shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  Standard CTC Engine (50% Basic)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditStructureMode("manual")}
+                  className={`py-2 text-[10px] font-black uppercase rounded-lg cursor-pointer ${
+                    editStructureMode === "manual" ? "bg-blue-900 text-white shadow-xs" : "text-slate-600"
+                  }`}
+                >
+                  Manual Structure (Compliant)
+                </button>
               </div>
+
+              {editStructureMode === "standard" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-600">Calculation Basis</Label>
+                    <select
+                      value={editBasis}
+                      onChange={(e) => setEditBasis(e.target.value)}
+                      className="h-9 w-full mt-1 text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 text-slate-900"
+                    >
+                      <option value="CTC">CTC (Cost to Company)</option>
+                      <option value="Gross">Gross Salary</option>
+                      <option value="Net Take Home">Net Take-Home</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-600">Annual Target Amount (₹)</Label>
+                    <Input
+                      type="number"
+                      value={editAmount}
+                      onChange={(e) => setEditAmount(e.target.value)}
+                      className="h-9 mt-1 text-xs font-bold bg-white border-slate-200"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-600">Monthly Basic (₹)</Label>
+                    <Input
+                      type="number"
+                      value={editManualBasic}
+                      onChange={(e) => setEditManualBasic(e.target.value)}
+                      className="h-9 mt-1 text-xs font-bold bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-600">Monthly HRA (₹)</Label>
+                    <Input
+                      type="number"
+                      value={editHraApplicable ? editManualHra : "0"}
+                      disabled={!editHraApplicable}
+                      onChange={(e) => setEditManualHra(e.target.value)}
+                      className="h-9 mt-1 text-xs font-bold bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-600">Special Allow. (₹)</Label>
+                    <Input
+                      type="number"
+                      value={editManualSpecial}
+                      onChange={(e) => setEditManualSpecial(e.target.value)}
+                      className="h-9 mt-1 text-xs font-bold bg-white"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -577,10 +821,11 @@ export function SalaryStructureRoster() {
                     onChange={(e) => setEditState(e.target.value)}
                     className="h-9 w-full mt-1 text-xs font-bold bg-white border border-slate-200 rounded-xl px-3 text-slate-900"
                   >
-                    <option value="MP">MP</option>
-                    <option value="Lucknow">Lucknow</option>
-                    <option value="Rajsthan">Rajsthan</option>
-                    <option value="Nagpur">Nagpur</option>
+                    {availableStates.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -599,20 +844,109 @@ export function SalaryStructureRoster() {
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Previous Take Home:</span>
-                  <span className="font-black text-slate-900">{fmt(editingRow.currentTakeHomeMonthly)}/mo</span>
+              {/* Metro + Statutory Toggles */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div>
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">City (HRA)</span>
+                  <select
+                    value={editIsMetro ? "metro" : "non-metro"}
+                    onChange={(e) => setEditIsMetro(e.target.value === "metro")}
+                    className="h-8 w-full text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2"
+                  >
+                    <option value="non-metro">Non-Metro (40%)</option>
+                    <option value="metro">Metro (50%)</option>
+                  </select>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Current Monthly Gross:</span>
-                  <span className="font-black text-blue-900">{fmt(editingRow.monthlyGross)}/mo</span>
+                <div>
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">PF (12%/13%)</span>
+                  <select
+                    value={editPfApplicable ? "yes" : "no"}
+                    onChange={(e) => setEditPfApplicable(e.target.value === "yes")}
+                    className="h-8 w-full text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2"
+                  >
+                    <option value="yes">Yes</option>
+                    <option value="no">No</option>
+                  </select>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600">Current Monthly Net:</span>
-                  <span className="font-black text-emerald-700">{fmt(editingRow.netTakeHomeMonthly)}/mo</span>
+                <div>
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">ESIC</span>
+                  <select
+                    value={editEsicApplicable ? "yes" : "no"}
+                    onChange={(e) => setEditEsicApplicable(e.target.value === "yes")}
+                    className="h-8 w-full text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2"
+                  >
+                    <option value="yes">Yes</option>
+                    <option value="no">No</option>
+                  </select>
+                </div>
+                <div>
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">PT (State)</span>
+                  <select
+                    value={editPtApplicable ? "yes" : "no"}
+                    onChange={(e) => setEditPtApplicable(e.target.value === "yes")}
+                    className="h-8 w-full text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2"
+                  >
+                    <option value="yes">Yes</option>
+                    <option value="no">No</option>
+                  </select>
                 </div>
               </div>
+
+              {/* Mandatory Reason of Change */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-[10px] font-black uppercase text-slate-600">Change Type</Label>
+                  <select
+                    value={editChangeType}
+                    onChange={(e) => setEditChangeType(e.target.value)}
+                    className="h-9 w-full mt-1 text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 text-slate-900"
+                  >
+                    <option value="RESTRUCTURE">Restructure</option>
+                    <option value="APPRAISAL">Appraisal</option>
+                    <option value="PROMOTION">Promotion</option>
+                    <option value="CORRECTION">Correction</option>
+                    <option value="ANNUAL_REVISION">Annual Revision</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-[10px] font-black uppercase text-slate-600">
+                    Reason for Change {editingRow.structureId ? <span className="text-rose-600">*</span> : "(Optional for initial setup)"}
+                  </Label>
+                  <Input
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder="Mandatory reason for Management audit log..."
+                    className="h-9 mt-1 text-xs font-medium bg-white border-slate-200"
+                  />
+                </div>
+              </div>
+
+              {/* Compliance Preview */}
+              {editPreview && (
+                <div
+                  className={`p-3 rounded-xl border text-[11px] space-y-1.5 ${
+                    editPreview.compliance?.compliant !== false
+                      ? "bg-slate-50 border-slate-200"
+                      : "bg-rose-50 border-rose-200 text-rose-900"
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Proposed Monthly Gross: {fmt(editPreview.grossMonthly)}</span>
+                    <span>Basic: {fmt(editPreview.basicMonthly)} (Min Wage: {fmt(editMinWage)})</span>
+                  </div>
+                  {editPreview.compliance && !editPreview.compliance.compliant && (
+                    <div className="text-rose-700 font-bold">
+                      {editPreview.compliance.issues.join(" • ")}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {editError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
+                  {editError}
+                </div>
+              )}
             </div>
 
             <DialogFooter>
@@ -627,10 +961,16 @@ export function SalaryStructureRoster() {
               <Button
                 size="sm"
                 onClick={handleSaveEdit}
-                disabled={savingEdit}
+                disabled={savingEdit || (editPreview?.compliance ? !editPreview.compliance.compliant : false)}
                 className="h-9 px-5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-black uppercase text-xs tracking-wider cursor-pointer shadow-md"
               >
-                {savingEdit ? "Recalculating..." : "Save & Recalculate"}
+                {savingEdit
+                  ? "Submitting..."
+                  : isManagement
+                    ? "Approve & Apply Structure"
+                    : editingRow.structureId
+                      ? "Submit for Management Approval"
+                      : "Save Initial Structure"}
               </Button>
             </DialogFooter>
           </DialogContent>

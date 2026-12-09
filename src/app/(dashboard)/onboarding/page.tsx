@@ -56,6 +56,7 @@ import { useRole } from "@/context/RoleContext";
 import { useRouter } from "next/navigation";
 import { cn, resolveBackendUploadUrl, resolveBackendDownloadUrl, openOrDownloadProtectedFile } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete, getApiErrorMessage, getToken } from "@/lib/api-client";
+import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 
 const steps = ["Personal Info", "Employment Information", "Salary & Bank", "Documentation", "Review"];
 
@@ -158,6 +159,9 @@ interface OfficeItem {
     id: number;
     name: string;
     address?: string;
+    city?: string;
+    state?: string;
+    is_metro?: boolean;
     latitude?: number;
     longitude?: number;
     radius_meters?: number;
@@ -200,6 +204,9 @@ const DUMMY_DATA = {
     halfDayLateMinutes: "60",
     fixedGross: "45000",
     hraApplicable: "Yes",
+    isMetro: "No",
+    wagesCategory: "Skilled",
+    salaryChangeReason: "",
     conveyance: "0",
     medicalAllowance: "0",
     specialAllowance: "0",
@@ -572,6 +579,9 @@ function OnboardingForm() {
                                     ? currentSalary.fixed_gross.toString()
                                     : (emp.fixed_gross != null ? emp.fixed_gross.toString() : ""),
                                 hraApplicable: (currentSalary.hra_applicable ?? emp.hra_applicable ?? true) ? "Yes" : "No",
+                                isMetro: (currentSalary.is_metro ?? emp.office?.is_metro ?? isMetroLocation(emp.office?.state || emp.office?.city || "")) ? "Yes" : "No",
+                                wagesCategory: currentSalary.wages_category || "Skilled",
+                                salaryChangeReason: "",
                                 conveyance: (currentSalary.conveyance ?? 0).toString(),
                                 medicalAllowance: (currentSalary.medical_allowance ?? 0).toString(),
                                 specialAllowance: (currentSalary.special_allowance ?? 0).toString(),
@@ -675,6 +685,8 @@ function OnboardingForm() {
 
         fixed_gross: "45000",
         hra_applicable: "Yes",
+        is_metro: "No",
+        wages_category: "Skilled",
         conveyance: "0",
         medical_allowance: "0",
         special_allowance: "0",
@@ -859,6 +871,8 @@ function OnboardingForm() {
                 date_of_joining: approvalOverrides.date_of_joining || undefined,
                 fixed_gross: approvalOverrides.fixed_gross ? Number(approvalOverrides.fixed_gross) : undefined,
                 hra_applicable: approvalOverrides.hra_applicable !== "No",
+                is_metro: approvalOverrides.is_metro === "Yes",
+                wages_category: approvalOverrides.wages_category || "Skilled",
                 conveyance: Number(approvalOverrides.conveyance) || 0,
                 medical_allowance: Number(approvalOverrides.medical_allowance) || 0,
                 special_allowance: Number(approvalOverrides.special_allowance) || 0,
@@ -1014,6 +1028,9 @@ function OnboardingForm() {
         // Step 2: Salary & Bank (Req 2.4)
         fixedGross: "",
         hraApplicable: "Yes",
+        isMetro: "No",
+        wagesCategory: "Skilled",
+        salaryChangeReason: "",
         conveyance: "0",
         medicalAllowance: "0",
         specialAllowance: "0",
@@ -1209,6 +1226,8 @@ function OnboardingForm() {
             ...(matchedOfficeName ? { location: matchedOfficeName } : !isEditing ? { location: null } : {}),
             fixed_gross: formData.fixedGross ? Number(formData.fixedGross) : 0,
             hra_applicable: formData.hraApplicable !== "No",
+            is_metro: formData.isMetro === "Yes",
+            wages_category: formData.wagesCategory || "Skilled",
             conveyance: Number(formData.conveyance) || 0,
             medical_allowance: Number(formData.medicalAllowance) || 0,
             special_allowance: Number(formData.specialAllowance) || 0,
@@ -1291,7 +1310,18 @@ function OnboardingForm() {
             
             if (isEditing) {
                 result = await apiPatch<any>(`/employees/${editId}`, payload);
-                await apiPut(`/employees/${editId}/salary`, payload);
+                const salaryPayload = {
+                    ...payload,
+                    reason: (formData as Record<string, string>).salaryChangeReason?.trim() || "Updated via HR Employee Edit Wizard",
+                };
+                try {
+                    const salRes = await apiPut<any>(`/employees/${editId}/salary`, salaryPayload);
+                    if (salRes?.pending_approval) {
+                        alert(salRes.message || "Profile saved! Note: Salary structure changes have been queued for Prior Management Approval.");
+                    }
+                } catch (salErr: any) {
+                    console.warn("Salary update notice:", salErr?.message);
+                }
                 try { await apiPatch(`/employees/${editId}/role`, { role: payload.role }); } catch (e) { console.warn("Role update error:", e); }
             } else {
                 result = await apiPost<{ emp_code: string; name: string; email: string; id: number }>("/auth/register", payload);
@@ -1450,10 +1480,11 @@ function OnboardingForm() {
         const fixedGross = Number(approvalOverrides.fixed_gross) || 0;
         if (fixedGross <= 0) return null;
 
-        // Req 2.4: 50% Basic Salary of Gross/CTC
+        // Req 2.4: 50% Basic Salary of Gross/CTC, Metro 50% / Non-Metro 40% HRA
         const basic = Math.round(fixedGross * 0.50);
         const hraApplicable = approvalOverrides.hra_applicable !== "No";
-        const hra = hraApplicable ? Math.round(basic * 0.40) : 0;
+        const isMetro = approvalOverrides.is_metro === "Yes";
+        const hra = hraApplicable ? Math.round(basic * (isMetro ? 0.50 : 0.40)) : 0;
         const conveyance = Number(approvalOverrides.conveyance) || 0;
         const medicalAllowance = Number(approvalOverrides.medical_allowance) || 0;
         const specialAllowance = Number(approvalOverrides.special_allowance) || 0;
@@ -1497,11 +1528,11 @@ function OnboardingForm() {
             }
         }
 
+        const selectedOfficeObj = offices.find((o) => String(o.id) === String(approvalOverrides.office_id));
+        const officeState = selectedOfficeObj?.state || selectedOfficeObj?.city || selectedOfficeObj?.name || "MP";
         let professionalTax = 0;
         if (approvalOverrides.pt_applicable === "Yes") {
-            if (fixedGross >= 15001 && fixedGross <= 25000) professionalTax = 125;
-            else if (fixedGross >= 25001 && fixedGross <= 33333) professionalTax = 167;
-            else if (fixedGross >= 33334) professionalTax = 208;
+            professionalTax = calculateProfessionalTax(fixedGross, officeState, "Male");
         }
 
         const totalDeductions = pfEmployee + esiEmployee + professionalTax;
@@ -1670,10 +1701,11 @@ function OnboardingForm() {
         const fixedGross = Number(formData.fixedGross) || 0;
         if (fixedGross <= 0) return null;
 
-        // Req 2.4: 50% Basic Salary of Gross/CTC
+        // Req 2.4: 50% Basic Salary of Gross/CTC, Metro 50% / Non-Metro 40% HRA
         const basic = Math.round(fixedGross * 0.50);
         const hraApplicable = formData.hraApplicable !== "No";
-        const hra = hraApplicable ? Math.round(basic * 0.40) : 0;
+        const isMetro = (formData as Record<string, string>).isMetro === "Yes";
+        const hra = hraApplicable ? Math.round(basic * (isMetro ? 0.50 : 0.40)) : 0;
         const conveyance = Number(formData.conveyance) || 0;
         const medicalAllowance = Number(formData.medicalAllowance) || 0;
         const specialAllowance = Number(formData.specialAllowance) || 0;
@@ -1717,11 +1749,11 @@ function OnboardingForm() {
             }
         }
 
+        const selectedOfficeObj = offices.find((o) => String(o.id) === String(formData.location));
+        const officeState = selectedOfficeObj?.state || selectedOfficeObj?.city || selectedOfficeObj?.name || "MP";
         let professionalTax = 0;
         if (formData.ptApplicable === "Yes") {
-            if (fixedGross >= 15001 && fixedGross <= 25000) professionalTax = 125;
-            else if (fixedGross >= 25001 && fixedGross <= 33333) professionalTax = 167;
-            else if (fixedGross >= 33334) professionalTax = 208;
+            professionalTax = calculateProfessionalTax(fixedGross, officeState, formData.gender || "Male");
         }
 
         const totalDeductions = pfEmployee + esiEmployee + professionalTax;
@@ -2158,6 +2190,8 @@ function OnboardingForm() {
 
                                                                         fixed_gross: gross.toString(),
                                                                         hra_applicable: sub.hra_applicable !== false ? "Yes" : "No",
+                                                                        is_metro: sub.is_metro ? "Yes" : "No",
+                                                                        wages_category: sub.wages_category || "Skilled",
                                                                         conveyance: sub.conveyance?.toString() || "0",
                                                                         medical_allowance: sub.medical_allowance?.toString() || "0",
                                                                         special_allowance: sub.special_allowance?.toString() || "0",
@@ -2954,6 +2988,47 @@ function OnboardingForm() {
                                                     <option value="No">No (Disabled / Exempt)</option>
                                                 </select>
                                             </div>
+                                            <div className="space-y-3">
+                                                <Label className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">
+                                                    City Type (HRA %)
+                                                </Label>
+                                                <select
+                                                    className="w-full h-12 bg-indigo-50 border-none rounded-xl px-5 font-black text-[10px] uppercase tracking-widest outline-none text-indigo-900"
+                                                    value={(formData as Record<string, string>).isMetro || "No"}
+                                                    onChange={(e) => updateField("isMetro", e.target.value)}
+                                                >
+                                                    <option value="No">Non-Metro (40% of Basic)</option>
+                                                    <option value="Yes">Metro (50% of Basic)</option>
+                                                </select>
+                                            </div>
+                                            <div className="space-y-3">
+                                                <Label className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">
+                                                    Wages Skill Category
+                                                </Label>
+                                                <select
+                                                    className="w-full h-12 bg-indigo-50 border-none rounded-xl px-5 font-black text-[10px] uppercase tracking-widest outline-none text-indigo-900"
+                                                    value={(formData as Record<string, string>).wagesCategory || "Skilled"}
+                                                    onChange={(e) => updateField("wagesCategory", e.target.value)}
+                                                >
+                                                    <option value="Unskilled">Unskilled</option>
+                                                    <option value="Semi-skilled">Semi-skilled</option>
+                                                    <option value="Skilled">Skilled</option>
+                                                    <option value="Highly Skilled">Highly Skilled</option>
+                                                </select>
+                                            </div>
+                                            {isEditing && (
+                                                <div className="space-y-3 md:col-span-2">
+                                                    <Label className="text-[10px] font-black text-amber-700 uppercase tracking-widest">
+                                                        Reason for Salary / Component Change (Required for Prior Management Approval)
+                                                    </Label>
+                                                    <Input
+                                                        placeholder="Enter reason if updating existing salary structure..."
+                                                        className="h-12 bg-amber-50 border border-amber-200 rounded-xl px-5 font-bold text-xs text-slate-900"
+                                                        value={(formData as Record<string, string>).salaryChangeReason || ""}
+                                                        onChange={(e) => updateField("salaryChangeReason", e.target.value)}
+                                                    />
+                                                </div>
+                                            )}
                                             <div className="space-y-3">
                                                 <Label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
                                                     Conveyance Allowance (₹)
@@ -4551,6 +4626,30 @@ function OnboardingForm() {
                                         >
                                             <option value="Yes">Enabled</option>
                                             <option value="No">Disabled</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <Label className="text-[10px] font-bold text-indigo-700 mb-1 block">City Type (HRA)</Label>
+                                        <select
+                                            value={approvalOverrides.is_metro}
+                                            onChange={(e) => setApprovalOverrides(a => ({ ...a, is_metro: e.target.value }))}
+                                            className="w-full h-10 rounded-xl bg-indigo-50/60 border border-indigo-200 px-3 text-xs font-bold text-indigo-900 outline-none"
+                                        >
+                                            <option value="No">Non-Metro (40%)</option>
+                                            <option value="Yes">Metro (50%)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <Label className="text-[10px] font-bold text-indigo-700 mb-1 block">Wages Category</Label>
+                                        <select
+                                            value={approvalOverrides.wages_category}
+                                            onChange={(e) => setApprovalOverrides(a => ({ ...a, wages_category: e.target.value }))}
+                                            className="w-full h-10 rounded-xl bg-indigo-50/60 border border-indigo-200 px-3 text-xs font-bold text-indigo-900 outline-none"
+                                        >
+                                            <option value="Unskilled">Unskilled</option>
+                                            <option value="Semi-skilled">Semi-skilled</option>
+                                            <option value="Skilled">Skilled</option>
+                                            <option value="Highly Skilled">Highly Skilled</option>
                                         </select>
                                     </div>
                                     <div>

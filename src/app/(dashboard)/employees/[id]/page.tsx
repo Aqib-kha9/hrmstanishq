@@ -40,6 +40,7 @@ import {
     History,
     Eye,
     EyeOff,
+    Lock,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn, resolveBackendUploadUrl, openOrDownloadProtectedFile } from "@/lib/utils";
 import { apiGet, apiDelete, apiPatch, getToken } from "@/lib/api-client";
+import { calculateProfessionalTax, isMetroLocation } from "@/lib/salaryCalculatorEngine";
 import { toFrontendEmployee, type BackendEmployee, type FrontendEmployee } from "@/lib/transform";
 import { EmployeeIdCardModal } from "@/components/EmployeeIdCardModal";
 
@@ -75,6 +77,10 @@ interface SalaryStructure {
     esic_employee_rate?: number | string;
     esic_employer_rate?: number | string;
     pt_applicable: boolean;
+    pt_amount?: number | string;
+    is_metro?: boolean;
+    hra_pct?: number | string;
+    structure_mode?: string;
     effective_work_days: number;
     effective_from: string;
     effective_to: string | null;
@@ -231,10 +237,13 @@ function computeSalaryMetrics(
     const gross = Number(salary?.fixed_gross ?? rawEmp?.fixed_gross ?? 0);
     if (!gross || gross <= 0) return null;
 
-    // 1. Earnings Breakdown (Req 2.4: 50% Basic Salary, Optional HRA, Allowances)
+    // 1. Earnings Breakdown (Req 2.4: 50% Basic Salary, Metro 50% / Non-Metro 40% HRA, Allowances)
     const basic = Number(salary?.basic_salary ?? rawEmp?.basic_salary ?? Math.round(gross * 0.5));
     const hraApplicable = salary?.hra_applicable !== false && (rawEmp as any)?.hra_applicable !== false;
-    const hra = hraApplicable ? Number(salary?.hra ?? Math.round(basic * 0.4)) : 0;
+    const empLocation = String((rawEmp as any)?.office?.state || (rawEmp as any)?.office?.city || (rawEmp as any)?.office?.name || "MP");
+    const isMetro = Boolean(salary?.is_metro ?? (rawEmp as any)?.office?.is_metro ?? isMetroLocation(empLocation));
+    const hraPct = salary?.hra_pct != null ? Number(salary.hra_pct) : (isMetro ? 0.50 : 0.40);
+    const hra = hraApplicable ? Number(salary?.hra ?? Math.round(basic * hraPct)) : 0;
     const special = Number(salary?.special_allowance ?? 0);
     const conveyance = Number(salary?.conveyance ?? 0);
     const medical = Number(salary?.medical_allowance ?? 0);
@@ -246,10 +255,11 @@ function computeSalaryMetrics(
         other = remaining;
     }
 
+    const hraDesc = isMetro ? "Housing allowance (50% of Basic — Metro)" : "Housing allowance (40% of Basic — Non-Metro)";
     const earnings = [
-        { component: "Basic Salary", amount: basic, description: "Core base wage (50% of Gross CTC per Req 2.4)" },
-        ...(hraApplicable ? [{ component: "House Rent Allowance (HRA)", amount: hra, description: "Housing allowance (40% of Basic Salary)" }] : []),
-        ...(!hraApplicable ? [{ component: "House Rent Allowance (HRA)", amount: 0, description: "Exempt / Disabled for this profile (Req 2.4)" }] : []),
+        { component: "Basic Salary", amount: basic, description: "Core base wage (50% of CTC / Gross per Labour Code)" },
+        ...(hraApplicable ? [{ component: "House Rent Allowance (HRA)", amount: hra, description: hraDesc }] : []),
+        ...(!hraApplicable ? [{ component: "House Rent Allowance (HRA)", amount: 0, description: "Exempt / Disabled for this profile" }] : []),
         ...(conveyance > 0 ? [{ component: "Conveyance Allowance", amount: conveyance, description: "Commute & transit allowance" }] : []),
         ...(medical > 0 ? [{ component: "Medical Allowance", amount: medical, description: "Healthcare allowance" }] : []),
         ...(special > 0 ? [{ component: "Special Allowance", amount: special, description: "Role / competency incentive" }] : []),
@@ -294,11 +304,17 @@ function computeSalaryMetrics(
     }
 
     const ptApplicable = salary?.pt_applicable ?? true;
+    const empGender = String((rawEmp as any)?.gender || "Male");
     let ptAmount = 0;
     let ptNote = "Exempt";
-    if (ptApplicable && gross >= 10000) {
-        ptAmount = 200;
-        ptNote = "Standard slab (Gross ≥ ₹10,000/mo)";
+    if (ptApplicable) {
+        if (salary?.pt_amount != null && Number.isFinite(Number(salary.pt_amount))) {
+            ptAmount = Number(salary.pt_amount);
+            ptNote = ptAmount > 0 ? `State statutory slab (${empLocation})` : `Exempt per ${empLocation} state slab`;
+        } else {
+            ptAmount = calculateProfessionalTax(gross, empLocation, empGender);
+            ptNote = ptAmount > 0 ? `State statutory slab (${empLocation})` : `Exempt per ${empLocation} state slab`;
+        }
     }
 
     const deductions = [
@@ -370,7 +386,7 @@ function computeSalaryMetrics(
         {
             label: "HRA",
             active: hraApplicable,
-            detail: hraApplicable ? "40% of Basic" : "Exempt / Disabled",
+            detail: hraApplicable ? (isMetro ? "50% of Basic (Metro)" : "40% of Basic (Non-Metro)") : "Exempt / Disabled",
         },
         {
             label: "Provident Fund (PF)",
@@ -384,8 +400,8 @@ function computeSalaryMetrics(
         },
         {
             label: "Professional Tax (PT)",
-            active: ptApplicable && gross >= 10000,
-            detail: ptApplicable && gross >= 10000 ? "₹200 / Month Standard" : "Exempt",
+            active: ptApplicable && ptAmount > 0,
+            detail: ptApplicable ? (ptAmount > 0 ? `₹${ptAmount} / mo (${empLocation})` : `₹0 (${empLocation} Exempt Slab)`) : "Opted Out / No",
         },
         {
             label: "Work Days / Month",
@@ -548,7 +564,16 @@ function computeLeaveMetrics(lb: LeaveBalance | null | undefined): LeaveComputat
 export default function EmployeeProfilePage() {
     const params = useParams();
     const router = useRouter();
-    const { hasPermission } = useRole();
+    const { role, hasPermission, hasDirectPermission } = useRole();
+    const isManagement =
+        role === "SUPER_ADMIN" ||
+        role === "ADMIN" ||
+        hasDirectPermission("payroll:approve_salary_change") ||
+        hasPermission("PAYROLL", "APPROVE");
+    const canRequestSalaryChange =
+        isManagement ||
+        hasDirectPermission("payroll:manage_salary_request") ||
+        hasPermission("PAYROLL", "UPDATE");
     const [employee, setEmployee] = useState<FrontendEmployee | null>(null);
     const [rawEmployee, setRawEmployee] = useState<BackendEmployee | null>(null);
     const [loading, setLoading] = useState(true);
@@ -1145,14 +1170,20 @@ export default function EmployeeProfilePage() {
                                     </div>
                                     <span>Salary Structure & Compliance Engine</span>
                                 </CardTitle>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => router.push("/payroll")}
-                                    className="h-8 px-3 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50/50 hover:bg-indigo-100/60 border-indigo-200"
-                                >
-                                    Configure in Payroll
-                                </Button>
+                                {canRequestSalaryChange ? (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => router.push("/payroll")}
+                                        className="h-8 px-3 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50/50 hover:bg-indigo-100/60 border-indigo-200 cursor-pointer"
+                                    >
+                                        {isManagement ? "Configure in Payroll" : "Request Salary Revision"}
+                                    </Button>
+                                ) : (
+                                    <Badge className="bg-slate-100 text-slate-600 border-slate-200 text-[10px] font-bold">
+                                        <Lock className="h-3 w-3 mr-1" /> Components Locked
+                                    </Badge>
+                                )}
                             </CardHeader>
 
                             {salaryMetrics ? (
