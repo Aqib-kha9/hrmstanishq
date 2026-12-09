@@ -15,8 +15,11 @@ export interface ExportPayrollOptions {
     esic_employee_rate?: number;
     esic_employer_rate?: number;
     esic_wage_ceiling?: number;
+    esic_calc_base_default?: string;
+    esic_calc_base?: string;
     gratuity_rate?: number;
     bonus_rate?: number;
+    bonus_enabled_default?: boolean;
   } | null;
 }
 
@@ -364,20 +367,38 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     calcWs[`J${r}`] = { t: "s", v: "CTC" };
     calcWs[`K${r}`] = { t: "n", v: annualAmount };
     calcWs[`L${r}`] = { t: "n", f: `IF($K${r}="","",$K${r}/12)` };
-    calcWs[`M${r}`] = { t: "n", v: 0.50 };
-    calcWs[`N${r}`] = { t: "n", v: 0.40 };
-    calcWs[`O${r}`] = { t: "n", v: 0.13 };
-    calcWs[`P${r}`] = { t: "n", v: 0.12 };
+    const calcIsMetro = Boolean(
+      emp.is_metro ??
+      emp.isMetro ??
+      /mumbai|delhi|chennai|kolkata|bengaluru|bangalore|hyderabad|pune|ahmedabad|ncr|noida|gurgaon/i.test(String(emp.location || emp.state || ""))
+    );
+    const calcBasicPct = Number(emp.basicPct ?? emp.basic_pct ?? rBasicPct);
+    const calcHraPct = Number(emp.hraPct ?? emp.hra_pct ?? (calcIsMetro ? rHraMetro : rHraNonMetro));
+    const calcPfEr = Number(emp.pfEmployerRate ?? emp.pf_employer_rate ?? rPfEr);
+    const calcPfEe = Number(emp.pfEmployeeRate ?? emp.pf_employee_rate ?? rPfEe);
+    const calcPfCap = Number(emp.pfWageLimit ?? emp.pf_wage_limit ?? rPfCap);
+    const calcGrat = Number(emp.gratuityPct ?? emp.gratuity_pct ?? rGrat);
+    const calcBonusApp = (emp.bonusApplicable ?? emp.bonus_applicable ?? (activeRule?.bonus_enabled_default !== false)) ? "Yes" : "No";
+    const calcBonusPct = Number(emp.bonusPct ?? emp.bonus_pct ?? activeRule?.bonus_rate ?? 0.0833);
+    const calcEsicBase = String(emp.esicCalcBase ?? emp.esic_calc_base ?? activeRule?.esic_calc_base_default ?? activeRule?.esic_calc_base ?? "Gross");
+    const calcEsicEr = Number(emp.esicEmployerRate ?? emp.esic_employer_rate ?? rEsicEr);
+    const calcEsicEe = Number(emp.esicEmployeeRate ?? emp.esic_employee_rate ?? rEsicEe);
+    const calcEsicCap = Number(emp.esicWageLimit ?? emp.esic_wage_limit ?? rEsicCap);
+
+    calcWs[`M${r}`] = { t: "n", v: calcBasicPct };
+    calcWs[`N${r}`] = { t: "n", v: calcHraPct };
+    calcWs[`O${r}`] = { t: "n", v: calcPfEr };
+    calcWs[`P${r}`] = { t: "n", v: calcPfEe };
     calcWs[`Q${r}`] = { t: "s", v: (emp.pfApplicable ?? emp.pf_applicable) ? "Yes" : "No" };
-    calcWs[`R${r}`] = { t: "n", v: 25000 };
-    calcWs[`S${r}`] = { t: "n", v: 0.0481 };
-    calcWs[`T${r}`] = { t: "s", v: "Yes" };
-    calcWs[`U${r}`] = { t: "n", v: 0.0833 };
+    calcWs[`R${r}`] = { t: "n", v: calcPfCap };
+    calcWs[`S${r}`] = { t: "n", v: calcGrat };
+    calcWs[`T${r}`] = { t: "s", v: calcBonusApp };
+    calcWs[`U${r}`] = { t: "n", v: calcBonusPct };
     calcWs[`V${r}`] = { t: "s", v: (emp.esicApplicable ?? emp.esic_applicable) ? "Yes" : "No" };
-    calcWs[`W${r}`] = { t: "s", v: "Basic" };
-    calcWs[`X${r}`] = { t: "n", v: 0.0325 };
-    calcWs[`Y${r}`] = { t: "n", v: 0.0075 };
-    calcWs[`Z${r}`] = { t: "n", v: 21000 };
+    calcWs[`W${r}`] = { t: "s", v: calcEsicBase };
+    calcWs[`X${r}`] = { t: "n", v: calcEsicEr };
+    calcWs[`Y${r}`] = { t: "n", v: calcEsicEe };
+    calcWs[`Z${r}`] = { t: "n", v: calcEsicCap };
     calcWs[`AA${r}`] = { t: "n", f: `CC${r}` };
     calcWs[`AB${r}`] = { t: "n", v: 0 };
     calcWs[`AC${r}`] = { t: "n", v: 0 };
@@ -388,8 +409,8 @@ export async function exportPayrollWithFormulas(options: ExportPayrollOptions): 
     calcWs[`AH${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",Solver!$F${r}*$O${r})` };
     calcWs[`AI${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",Solver!$G${r}*$X${r})` };
     calcWs[`AJ${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",$AN${r}*$S${r})` };
-    calcWs[`AK${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",IF($AN${r}/12>21000,0,MAX(7000,$I${r})*12*Solver!$C${r}))` };
-    calcWs[`AL${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",IF($AN${r}/12>21000,$AN${r}*Solver!$C${r},0))` };
+    calcWs[`AK${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",IF($AN${r}/12>$Z${r},0,MAX(7000,$I${r})*12*Solver!$C${r}))` };
+    calcWs[`AL${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",IF($AN${r}/12>$Z${r},$AN${r}*Solver!$C${r},0))` };
     calcWs[`AM${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",$AG${r}-$AH${r}-$AI${r}-$AJ${r}-$AK${r}-$AL${r})` };
     calcWs[`AN${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",MAX($AG${r}*$M${r},$I${r}*12))` };
     calcWs[`AO${r}`] = { t: "n", f: `IF(OR($J${r}="",$K${r}=""),"",MAX(0,MIN($AN${r}*$N${r},ROUND($AM${r}-$AN${r},2))))` };

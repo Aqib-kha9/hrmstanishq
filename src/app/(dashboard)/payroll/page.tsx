@@ -1302,6 +1302,7 @@ export default function PayrollPage() {
                 />
 
                 <EmployeeHistoryDialog
+                    activeRuleConfig={activeRuleConfig}
                     isOpen={isHistoryOpen}
                     onOpenChange={setIsHistoryOpen}
                     selectedEmployee={selectedEmployee || ledger[0]}

@@ -161,8 +161,43 @@ export function PayrollRuleEngineHub({ onApplied }: { onApplied?: () => void }) 
     );
   };
 
+  const validateDraft = (cfg: GlobalRuleConfig): string | null => {
+    const rateFields: Array<[string, number]> = [
+      ["Basic %", Number(cfg.basic_pct)],
+      ["HRA Metro %", Number(cfg.hra_metro_pct)],
+      ["HRA Non-Metro %", Number(cfg.hra_non_metro_pct)],
+      ["PF Employee Rate", Number(cfg.pf_employee_rate)],
+      ["PF Employer Rate", Number(cfg.pf_employer_rate)],
+      ["ESIC Employee Rate", Number(cfg.esic_employee_rate)],
+      ["ESIC Employer Rate", Number(cfg.esic_employer_rate)],
+      ["Gratuity Rate", Number(cfg.gratuity_rate)],
+      ["Bonus Rate", Number(cfg.bonus_rate)],
+    ];
+    for (const [label, val] of rateFields) {
+      if (!Number.isFinite(val) || val < 0 || val > 1) {
+        return `${label} must be between 0% and 100% (0.00 - 1.00 decimal).`;
+      }
+    }
+    if (Number(cfg.pf_wage_ceiling) < 0 || Number(cfg.esic_wage_ceiling) < 0 || Number(cfg.default_work_days) <= 0) {
+      return "Ceilings must be non-negative and Default Work Days must be greater than 0.";
+    }
+    for (const b of cfg.ctc_brackets || []) {
+      const minAmt = Number(b.min_amount ?? 0);
+      const maxAmt = b.max_amount === null || b.max_amount === undefined || b.max_amount === ("" as any) ? null : Number(b.max_amount);
+      if (minAmt < 0 || (maxAmt !== null && maxAmt < minAmt)) {
+        return `Invalid CTC Bracket "${b.name || "Rule"}": Max CTC must be greater than or equal to Min CTC.`;
+      }
+    }
+    return null;
+  };
+
   const handleSimulate = async () => {
     if (!draft) return;
+    const validationErr = validateDraft(draft);
+    if (validationErr) {
+      setNotice({ type: "error", text: validationErr });
+      return;
+    }
     setSimulating(true);
     setNotice(null);
     try {
@@ -177,6 +212,11 @@ export function PayrollRuleEngineHub({ onApplied }: { onApplied?: () => void }) 
 
   const handleSubmitProposal = async (applyImmediately = false) => {
     if (!draft) return;
+    const validationErr = validateDraft(draft);
+    if (validationErr) {
+      setNotice({ type: "error", text: validationErr });
+      return;
+    }
     if (!changeReason.trim()) {
       setNotice({
         type: "error",

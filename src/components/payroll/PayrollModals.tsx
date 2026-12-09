@@ -863,7 +863,8 @@ export function EmployeeHistoryDialog({
     selectedEmployee,
     allEmployees = [],
     onSelectEmployee,
-    calculateProductionNet
+    calculateProductionNet,
+    activeRuleConfig
 }: {
     isOpen: boolean;
     onOpenChange: (open: boolean) => void;
@@ -871,6 +872,7 @@ export function EmployeeHistoryDialog({
     allEmployees?: any[];
     onSelectEmployee?: (emp: any) => void;
     calculateProductionNet?: (row: any) => any;
+    activeRuleConfig?: any;
 }) {
     const [history, setHistory] = useState<any[]>([]);
     const [periodAnalysis, setPeriodAnalysis] = useState<any | null>(null);
@@ -1230,7 +1232,7 @@ export function EmployeeHistoryDialog({
             tempImg.onerror = (e) => reject(e);
         }).catch(() => null);
 
-        // Compute numbers accurately based on available data
+        // Compute numbers accurately based on active rule & employee salary structure
         const fixedGross = Number(currentEmp?.fixed_gross || currentEmp?.fixedGross || row?.fixed_gross || row?.fixedGross || 50000);
         const daysInMonth = Number(row?.total_muster_days ?? row?.totalDays ?? periodAnalysis?.totalDays ?? 30);
         const payableDays = Number(row?.payableDays ?? row?.payable_days ?? periodAnalysis?.payableDays ?? (daysInMonth - (row?.absentDays || 0)));
@@ -1238,25 +1240,41 @@ export function EmployeeHistoryDialog({
         const lwpDays = Number(row?.lwp_days ?? row?.lwpDays ?? row?.absentDays ?? periodAnalysis?.unpaidDays ?? Math.max(0, daysInMonth - payableDays));
         const workingDays = Number(row?.workingDays ?? (daysInMonth - lwpDays));
 
-        const fixedBasic = Math.round(fixedGross * 0.50);
-        const fixedHra = Math.round(fixedBasic * 0.40);
+        const prodCalc = calculateProductionNet
+            ? calculateProductionNet({
+                ...selectedEmployee,
+                ...employeeDetails,
+                ...row,
+                fixedGross,
+                workingDays: daysInMonth,
+                payableDays,
+            })
+            : null;
+        const rBasicPct = Number(employeeDetails?.basic_pct ?? selectedEmployee?.basicPct ?? activeRuleConfig?.basic_pct ?? 0.50);
+        const isMetroLoc = Boolean(employeeDetails?.is_metro ?? selectedEmployee?.isMetro);
+        const rHraPct = Number(employeeDetails?.hra_pct ?? selectedEmployee?.hraPct ?? (isMetroLoc ? (activeRuleConfig?.hra_metro_pct ?? 0.50) : (activeRuleConfig?.hra_non_metro_pct ?? 0.40)));
+        const rPfCap = Number(employeeDetails?.pf_wage_limit ?? selectedEmployee?.pfWageLimit ?? activeRuleConfig?.pf_wage_ceiling ?? 15000);
+        const rPfEe = Number(employeeDetails?.pf_employee_rate ?? selectedEmployee?.pfEmployeeRate ?? activeRuleConfig?.pf_employee_rate ?? 0.12);
+
+        const fixedBasic = Number(employeeDetails?.salaryBreakup?.basic ?? prodCalc?.fixedBasic ?? Math.round(fixedGross * rBasicPct));
+        const fixedHra = Number(employeeDetails?.salaryBreakup?.hra ?? prodCalc?.fixedHra ?? Math.round(fixedBasic * rHraPct));
         const fixedOther = Math.max(0, fixedGross - (fixedBasic + fixedHra));
 
-        const basic = row?.basic !== undefined ? Number(row.basic) : Math.round((fixedBasic / daysInMonth) * payableDays);
-        const hra = row?.hra !== undefined ? Number(row.hra) : Math.round((fixedHra / daysInMonth) * payableDays);
-        const other = row?.other !== undefined ? Number(row.other) : Math.round((fixedOther / daysInMonth) * payableDays);
+        const basic = row?.basic !== undefined ? Number(row.basic) : (prodCalc?.basic ?? Math.round((fixedBasic / daysInMonth) * payableDays));
+        const hra = row?.hra !== undefined ? Number(row.hra) : (prodCalc?.hra ?? Math.round((fixedHra / daysInMonth) * payableDays));
+        const other = row?.other !== undefined ? Number(row.other) : (prodCalc?.other ?? Math.round((fixedOther / daysInMonth) * payableDays));
         const conveyance = Number(row?.conveyance || 0);
         const totalEarnings = row?.totalEarnings !== undefined ? Number(row.totalEarnings) : (basic + hra + other + conveyance);
 
-        const pf = row?.pf !== undefined ? Number(row.pf) : (basic > 0 ? Math.round(Math.min(basic, 15000) * 0.12) : 0);
-        const esi = row?.esi !== undefined ? Number(row.esi) : 0;
-        const pt = row?.pt !== undefined ? Number(row.pt) : (totalEarnings > 33333 ? 208 : (totalEarnings > 25000 ? 167 : (totalEarnings > 15000 ? 125 : 0)));
+        const pf = row?.pf !== undefined ? Number(row.pf) : (prodCalc?.pf ?? (basic > 0 ? Math.round(Math.min(basic, rPfCap) * rPfEe) : 0));
+        const esi = row?.esi !== undefined ? Number(row.esi) : (prodCalc?.esi ?? 0);
+        const pt = row?.pt !== undefined ? Number(row.pt) : (prodCalc?.pt ?? 0);
         const loanDeduction = Number(row?.loanDeduction || 0);
         const grossDeductions = row?.grossDeductions !== undefined ? Number(row.grossDeductions) : (pf + esi + pt + loanDeduction);
         const net = row?.net !== undefined ? Number(row.net) : (totalEarnings - grossDeductions);
 
-        const pfEmployer = row?.pfEmployer !== undefined ? Number(row.pfEmployer) : pf;
-        const esiEmployer = row?.esiEmployer !== undefined ? Number(row.esiEmployer) : 0;
+        const pfEmployer = row?.pfEmployer !== undefined ? Number(row.pfEmployer) : (prodCalc?.pfEmployer ?? pf);
+        const esiEmployer = row?.esiEmployer !== undefined ? Number(row.esiEmployer) : (prodCalc?.esiEmployer ?? 0);
         const totalMonthlyCTC = row?.totalMonthlyCTC !== undefined ? Number(row.totalMonthlyCTC) : (totalEarnings + pfEmployer + esiEmployer);
 
         const primaryColor: [number, number, number] = [15, 23, 42];
@@ -2513,21 +2531,27 @@ export function EmployeeHistoryDialog({
                                     </h4>
                                     <div className="space-y-2 text-[10px] divide-y divide-slate-100">
                                         <div className="flex justify-between py-1 font-bold text-slate-700">
-                                            <span>Basic Salary (50%)</span>
+                                            <span>Basic Salary ({Math.round(Number(employeeDetails?.basic_pct ?? selectedEmployee?.basicPct ?? activeRuleConfig?.basic_pct ?? 0.50) * 100)}%)</span>
                                             <span className="font-mono font-black">
-                                                ₹{employeeDetails?.salaryBreakup?.basic?.toLocaleString() || Math.round(fixedGross * 0.50).toLocaleString()}
+                                                ₹{(employeeDetails?.salaryBreakup?.basic ?? Math.round(fixedGross * Number(employeeDetails?.basic_pct ?? selectedEmployee?.basicPct ?? activeRuleConfig?.basic_pct ?? 0.50))).toLocaleString()}
                                             </span>
                                         </div>
                                         <div className="flex justify-between py-1 font-bold text-slate-700">
-                                            <span>House Rent Allowance (HRA 40%)</span>
+                                            <span>House Rent Allowance (HRA {Math.round(Number(employeeDetails?.hra_pct ?? selectedEmployee?.hraPct ?? (employeeDetails?.is_metro ? (activeRuleConfig?.hra_metro_pct ?? 0.50) : (activeRuleConfig?.hra_non_metro_pct ?? 0.40))) * 100)}%)</span>
                                             <span className="font-mono font-black">
-                                                ₹{employeeDetails?.salaryBreakup?.hra?.toLocaleString() || Math.round(fixedGross * 0.20).toLocaleString()}
+                                                ₹{(employeeDetails?.salaryBreakup?.hra ?? Math.round(fixedGross * Number(employeeDetails?.basic_pct ?? selectedEmployee?.basicPct ?? activeRuleConfig?.basic_pct ?? 0.50) * Number(employeeDetails?.hra_pct ?? selectedEmployee?.hraPct ?? (employeeDetails?.is_metro ? (activeRuleConfig?.hra_metro_pct ?? 0.50) : (activeRuleConfig?.hra_non_metro_pct ?? 0.40))))).toLocaleString()}
                                             </span>
                                         </div>
                                         <div className="flex justify-between py-1 font-bold text-slate-700">
                                             <span>Special / Other Allowances</span>
                                             <span className="font-mono font-black">
-                                                ₹{employeeDetails?.salaryBreakup?.other?.toLocaleString() || Math.max(0, fixedGross - Math.round(fixedGross * 0.70)).toLocaleString()}
+                                                ₹{(() => {
+                                                    const bPct = Number(employeeDetails?.basic_pct ?? selectedEmployee?.basicPct ?? activeRuleConfig?.basic_pct ?? 0.50);
+                                                    const hPct = Number(employeeDetails?.hra_pct ?? selectedEmployee?.hraPct ?? (employeeDetails?.is_metro ? (activeRuleConfig?.hra_metro_pct ?? 0.50) : (activeRuleConfig?.hra_non_metro_pct ?? 0.40)));
+                                                    const b = employeeDetails?.salaryBreakup?.basic ?? Math.round(fixedGross * bPct);
+                                                    const h = employeeDetails?.salaryBreakup?.hra ?? Math.round(b * hPct);
+                                                    return (employeeDetails?.salaryBreakup?.other ?? Math.max(0, fixedGross - (b + h))).toLocaleString();
+                                                })()}
                                             </span>
                                         </div>
                                         <div className="flex justify-between py-1.5 font-black text-slate-900 bg-slate-50 px-2 rounded-lg">
@@ -2547,7 +2571,7 @@ export function EmployeeHistoryDialog({
                                             <span>Provident Fund (PF)</span>
                                             <span>
                                                 {employeeDetails?.pf_applicable ? (
-                                                    <Badge className="bg-emerald-50 text-emerald-700 border-none text-[8px]">Active (12%)</Badge>
+                                                    <Badge className="bg-emerald-50 text-emerald-700 border-none text-[8px]">Active ({((Number(employeeDetails?.pf_employee_rate ?? activeRuleConfig?.pf_employee_rate ?? 0.12)) * 100).toFixed(0)}% / {((Number(employeeDetails?.pf_employer_rate ?? activeRuleConfig?.pf_employer_rate ?? 0.13)) * 100).toFixed(0)}%)</Badge>
                                                 ) : (
                                                     <Badge className="bg-slate-100 text-slate-500 border-none text-[8px]">Exempt</Badge>
                                                 )}

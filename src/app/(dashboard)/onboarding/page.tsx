@@ -221,7 +221,7 @@ const DUMMY_DATA = {
     ptApplicable: "Yes",
     pfContributionMode: "shared",
     pfEmployeeRate: "0.12",
-    pfEmployerRate: "0.12",
+    pfEmployerRate: "0.13",
     esicContributionMode: "shared",
     esicEmployeeRate: "0.0075",
     esicEmployerRate: "0.0325",
@@ -490,6 +490,7 @@ function OnboardingForm() {
         "Management",
     ]);
     const [loadingLookups, setLoadingLookups] = useState(true);
+    const [activeRuleConfig, setActiveRuleConfig] = useState<any>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -503,10 +504,24 @@ function OnboardingForm() {
                 ]);
                 const activeRule = activeRuleRes?.data || activeRuleRes;
                 if (!cancelled) {
+                    setActiveRuleConfig(activeRule || null);
                     setCompanies(co);
                     setOffices(of);
                     if (Array.isArray(depts) && depts.length > 0) {
                         setDepartmentList((prev) => Array.from(new Set([...prev, ...depts])).sort());
+                    }
+                    if (activeRule) {
+                        setApprovalOverrides((prev) => ({
+                            ...prev,
+                            pf_applicable: activeRule.pf_enabled_default !== false ? "Yes" : "No",
+                            pf_ceiling: activeRule.pf_enforce_ceiling_default !== false ? "Yes" : "No",
+                            pf_employee_rate: String(activeRule.pf_employee_rate ?? "0.12"),
+                            pf_employer_rate: String(activeRule.pf_employer_rate ?? "0.13"),
+                            esic_employee_rate: String(activeRule.esic_employee_rate ?? "0.0075"),
+                            esic_employer_rate: String(activeRule.esic_employer_rate ?? "0.0325"),
+                            pt_applicable: activeRule.pt_enabled_default !== false ? "Yes" : "No",
+                            effective_work_days: String(activeRule.default_work_days ?? "26"),
+                        }));
                     }
                     if (!editId) {
                         const firstOffice = of[0];
@@ -610,11 +625,11 @@ function OnboardingForm() {
                                 pfEmploymentDate: emp.pf_employment_date ? String(emp.pf_employment_date).split("T")[0] : "",
                                 esicApplicable: (currentSalary.esic_applicable ?? emp.esic_applicable) ? "Yes" : "No",
                                 pfContributionMode: (currentSalary.pf_contribution_mode ?? emp.pf_contribution_mode) || "shared",
-                                pfEmployeeRate: currentSalary.pf_employee_rate != null ? currentSalary.pf_employee_rate.toString() : "0.12",
-                                pfEmployerRate: currentSalary.pf_employer_rate != null ? currentSalary.pf_employer_rate.toString() : "0.12",
+                                pfEmployeeRate: currentSalary.pf_employee_rate != null ? currentSalary.pf_employee_rate.toString() : String(activeRule?.pf_employee_rate ?? "0.12"),
+                                pfEmployerRate: currentSalary.pf_employer_rate != null ? currentSalary.pf_employer_rate.toString() : String(activeRule?.pf_employer_rate ?? "0.13"),
                                 esicContributionMode: (currentSalary.esic_contribution_mode ?? emp.esic_contribution_mode) || "shared",
-                                esicEmployeeRate: currentSalary.esic_employee_rate != null ? currentSalary.esic_employee_rate.toString() : "0.0075",
-                                esicEmployerRate: currentSalary.esic_employer_rate != null ? currentSalary.esic_employer_rate.toString() : "0.0325",
+                                esicEmployeeRate: currentSalary.esic_employee_rate != null ? currentSalary.esic_employee_rate.toString() : String(activeRule?.esic_employee_rate ?? "0.0075"),
+                                esicEmployerRate: currentSalary.esic_employer_rate != null ? currentSalary.esic_employer_rate.toString() : String(activeRule?.esic_employer_rate ?? "0.0325"),
                                 pfNo: emp.pf_number || "",
                                 uan: emp.uan || "",
                                 pan: emp.pan_number || "",
@@ -717,7 +732,7 @@ function OnboardingForm() {
         pf_employment_date: "",
         pf_contribution_mode: "shared",
         pf_employee_rate: "0.12",
-        pf_employer_rate: "0.12",
+        pf_employer_rate: "0.13",
         esic_applicable: "Yes",
         esic_contribution_mode: "shared",
         esic_employee_rate: "0.0075",
@@ -901,14 +916,14 @@ function OnboardingForm() {
                 pf_ceiling: approvalOverrides.pf_ceiling === "Yes",
                 pf_employment_date: approvalOverrides.pf_employment_date || undefined,
                 pf_contribution_mode: approvalOverrides.pf_contribution_mode,
-                pf_employee_rate: parseFloat(approvalOverrides.pf_employee_rate) || 0.12,
-                pf_employer_rate: parseFloat(approvalOverrides.pf_employer_rate) || 0.12,
+                pf_employee_rate: parseFloat(approvalOverrides.pf_employee_rate) || Number(activeRuleConfig?.pf_employee_rate ?? 0.12),
+                pf_employer_rate: parseFloat(approvalOverrides.pf_employer_rate) || Number(activeRuleConfig?.pf_employer_rate ?? 0.13),
                 pf_number: approvalOverrides.pf_number || undefined,
                 uan: approvalOverrides.uan || undefined,
                 esic_applicable: approvalOverrides.esic_applicable === "Yes",
                 esic_contribution_mode: approvalOverrides.esic_contribution_mode,
-                esic_employee_rate: parseFloat(approvalOverrides.esic_employee_rate) || 0.0075,
-                esic_employer_rate: parseFloat(approvalOverrides.esic_employer_rate) || 0.0325,
+                esic_employee_rate: parseFloat(approvalOverrides.esic_employee_rate) || Number(activeRuleConfig?.esic_employee_rate ?? 0.0075),
+                esic_employer_rate: parseFloat(approvalOverrides.esic_employer_rate) || Number(activeRuleConfig?.esic_employer_rate ?? 0.0325),
                 esic_number: approvalOverrides.esic_number || undefined,
                 lic_details: approvalOverrides.lic_details || undefined,
                 pt_applicable: approvalOverrides.pt_applicable === "Yes",
@@ -1061,7 +1076,7 @@ function OnboardingForm() {
         ptApplicable: "Yes",
         pfContributionMode: "shared",
         pfEmployeeRate: "0.12",
-        pfEmployerRate: "0.12",
+        pfEmployerRate: "0.13",
         esicContributionMode: "shared",
         esicEmployeeRate: "0.0075",
         esicEmployerRate: "0.0325",
@@ -1254,14 +1269,14 @@ function OnboardingForm() {
             pf_number: formData.pfNo || null,
             uan: formData.uan || null,
             pf_contribution_mode: formData.pfContributionMode,
-            pf_employee_rate: parseFloat(formData.pfEmployeeRate) || 0.12,
-            pf_employer_rate: parseFloat(formData.pfEmployerRate) || 0.12,
+            pf_employee_rate: parseFloat(formData.pfEmployeeRate) || Number(activeRuleConfig?.pf_employee_rate ?? 0.12),
+            pf_employer_rate: parseFloat(formData.pfEmployerRate) || Number(activeRuleConfig?.pf_employer_rate ?? 0.13),
             esic_applicable: formData.esicApplicable === "Yes",
             esic_contribution_mode: formData.esicContributionMode,
             esic_number: formData.esicNumber || null,
             lic_details: formData.licDetails || null,
-            esic_employee_rate: parseFloat(formData.esicEmployeeRate) || 0.0075,
-            esic_employer_rate: parseFloat(formData.esicEmployerRate) || 0.0325,
+            esic_employee_rate: parseFloat(formData.esicEmployeeRate) || Number(activeRuleConfig?.esic_employee_rate ?? 0.0075),
+            esic_employer_rate: parseFloat(formData.esicEmployerRate) || Number(activeRuleConfig?.esic_employer_rate ?? 0.0325),
             pt_applicable: formData.ptApplicable === "Yes",
             payment_mode: formData.paymentMode || "Bank Transfer",
             bank_name: formData.bankName || null,
@@ -1491,57 +1506,114 @@ function OnboardingForm() {
         router.push("/employees");
     };
 
+    const computeOnboardingSalaryPreview = (params: {
+        fixedGross: number;
+        hraApplicable: boolean;
+        isMetro: boolean;
+        pfApplicable: boolean;
+        pfCeiling: boolean;
+        pfContributionMode: string;
+        pfEmployeeRate: string;
+        pfEmployerRate: string;
+        esicApplicable: boolean;
+        esicContributionMode: string;
+        esicEmployeeRate: string;
+        esicEmployerRate: string;
+        conveyance: number;
+        medicalAllowance: number;
+        specialAllowance: number;
+        performanceAllowance: number;
+    }) => {
+        const matchedBracket = Array.isArray(activeRuleConfig?.ctc_brackets)
+            ? activeRuleConfig.ctc_brackets.find((b: any) => {
+                const metricVal = b.metric === "monthly_ctc" ? Math.round(params.fixedGross * 1.15) : params.fixedGross;
+                const minA = Number(b.min_amount ?? 0);
+                const maxA = b.max_amount !== null && b.max_amount !== undefined && b.max_amount !== "" ? Number(b.max_amount) : Infinity;
+                return metricVal >= minA && metricVal <= maxA;
+            })
+            : null;
+        const rBasicPct = Number(activeRuleConfig?.basic_pct ?? 0.50);
+        const rHraPct = Number(
+            params.isMetro
+                ? (activeRuleConfig?.hra_metro_pct ?? 0.50)
+                : (activeRuleConfig?.hra_non_metro_pct ?? 0.40)
+        );
+        const rPfCap = Number(activeRuleConfig?.pf_wage_ceiling ?? 15000);
+        const rEsicCalcBase = activeRuleConfig?.esic_calc_base_default || activeRuleConfig?.esic_calc_base || "Gross";
+
+        const basic = Math.round(params.fixedGross * rBasicPct);
+        const hra = params.hraApplicable ? Math.round(basic * rHraPct) : 0;
+        const other = Math.max(0, params.fixedGross - (basic + hra + params.conveyance + params.medicalAllowance + params.specialAllowance + params.performanceAllowance));
+        const grossSalary = basic + hra + params.conveyance + params.medicalAllowance + params.specialAllowance + params.performanceAllowance + other;
+
+        const effectivePfCeiling = matchedBracket?.overrides?.pf_enforce_ceiling ?? params.pfCeiling;
+        const pfBase = params.pfApplicable && effectivePfCeiling ? Math.min(basic, rPfCap) : basic;
+        let pfEmployee = 0;
+        let pfEmployer = 0;
+        if (params.pfApplicable) {
+            const pEmpRate = parseFloat(params.pfEmployeeRate) || Number(activeRuleConfig?.pf_employee_rate ?? 0.12);
+            const pEmprRate = parseFloat(params.pfEmployerRate) || Number(activeRuleConfig?.pf_employer_rate ?? 0.13);
+            if (params.pfContributionMode === "shared") {
+                pfEmployee = Math.round(pfBase * pEmpRate);
+                pfEmployer = Math.round(pfBase * pEmprRate);
+            } else if (params.pfContributionMode === "employee_only") {
+                pfEmployee = Math.round(pfBase * pEmpRate);
+            } else if (params.pfContributionMode === "employer_only") {
+                pfEmployer = Math.round(pfBase * pEmprRate);
+            }
+        }
+
+        const esicBaseAmount = rEsicCalcBase === "Basic" ? basic : params.fixedGross;
+        let esiEmployee = 0;
+        let esiEmployer = 0;
+        if (params.esicApplicable) {
+            const eEmpRate = parseFloat(params.esicEmployeeRate) || Number(activeRuleConfig?.esic_employee_rate ?? 0.0075);
+            const eEmprRate = parseFloat(params.esicEmployerRate) || Number(activeRuleConfig?.esic_employer_rate ?? 0.0325);
+            if (params.esicContributionMode === "shared") {
+                esiEmployee = Math.ceil(esicBaseAmount * eEmpRate);
+                esiEmployer = Math.ceil(esicBaseAmount * eEmprRate);
+            } else if (params.esicContributionMode === "employee_only") {
+                esiEmployee = Math.ceil(esicBaseAmount * eEmpRate);
+            } else if (params.esicContributionMode === "employer_only") {
+                esiEmployer = Math.ceil(esicBaseAmount * eEmprRate);
+            }
+        }
+
+        return { basic, hra, other, grossSalary, pfEmployee, pfEmployer, esiEmployee, esiEmployer };
+    };
+
     const renderApprovalSalaryPreview = () => {
         const fixedGross = Number(approvalOverrides.fixed_gross) || 0;
         if (fixedGross <= 0) return null;
 
-        // Req 2.4: 50% Basic Salary of Gross/CTC, Metro 50% / Non-Metro 40% HRA
-        const basic = Math.round(fixedGross * 0.50);
         const hraApplicable = approvalOverrides.hra_applicable !== "No";
         const isMetro = approvalOverrides.is_metro === "Yes";
-        const hra = hraApplicable ? Math.round(basic * (isMetro ? 0.50 : 0.40)) : 0;
         const conveyance = Number(approvalOverrides.conveyance) || 0;
         const medicalAllowance = Number(approvalOverrides.medical_allowance) || 0;
         const specialAllowance = Number(approvalOverrides.special_allowance) || 0;
         const performanceAllowance = Number(approvalOverrides.performance_allowance) || 0;
 
-        const other = Math.max(0, fixedGross - (basic + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance));
-        const grossSalary = basic + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance + other;
-
-        let pfBase = basic;
-        if (approvalOverrides.pf_applicable === "Yes" && approvalOverrides.pf_ceiling === "Yes") {
-            pfBase = Math.min(basic, 15000);
-        }
-
-        let pfEmployee = 0;
-        let pfEmployer = 0;
-        if (approvalOverrides.pf_applicable === "Yes") {
-            const pEmpRate = parseFloat(approvalOverrides.pf_employee_rate) || 0.12;
-            const pEmprRate = parseFloat(approvalOverrides.pf_employer_rate) || 0.12;
-            if (approvalOverrides.pf_contribution_mode === "shared") {
-                pfEmployee = Math.round(pfBase * pEmpRate);
-                pfEmployer = Math.round(pfBase * pEmprRate);
-            } else if (approvalOverrides.pf_contribution_mode === "employee_only") {
-                pfEmployee = Math.round(pfBase * pEmpRate);
-            } else if (approvalOverrides.pf_contribution_mode === "employer_only") {
-                pfEmployer = Math.round(pfBase * pEmprRate);
-            }
-        }
-
-        let esiEmployee = 0;
-        let esiEmployer = 0;
-        if (approvalOverrides.esic_applicable === "Yes") {
-            const eEmpRate = parseFloat(approvalOverrides.esic_employee_rate) || 0.0075;
-            const eEmprRate = parseFloat(approvalOverrides.esic_employer_rate) || 0.0325;
-            if (approvalOverrides.esic_contribution_mode === "shared") {
-                esiEmployee = Math.ceil(fixedGross * eEmpRate);
-                esiEmployer = Math.ceil(fixedGross * eEmprRate);
-            } else if (approvalOverrides.esic_contribution_mode === "employee_only") {
-                esiEmployee = Math.ceil(fixedGross * eEmpRate);
-            } else if (approvalOverrides.esic_contribution_mode === "employer_only") {
-                esiEmployer = Math.ceil(fixedGross * eEmprRate);
-            }
-        }
+        const {
+            basic, hra, other, grossSalary,
+            pfEmployee, pfEmployer, esiEmployee, esiEmployer,
+        } = computeOnboardingSalaryPreview({
+            fixedGross,
+            hraApplicable,
+            isMetro,
+            pfApplicable: approvalOverrides.pf_applicable === "Yes",
+            pfCeiling: approvalOverrides.pf_ceiling === "Yes",
+            pfContributionMode: approvalOverrides.pf_contribution_mode,
+            pfEmployeeRate: approvalOverrides.pf_employee_rate,
+            pfEmployerRate: approvalOverrides.pf_employer_rate,
+            esicApplicable: approvalOverrides.esic_applicable === "Yes",
+            esicContributionMode: approvalOverrides.esic_contribution_mode,
+            esicEmployeeRate: approvalOverrides.esic_employee_rate,
+            esicEmployerRate: approvalOverrides.esic_employer_rate,
+            conveyance,
+            medicalAllowance,
+            specialAllowance,
+            performanceAllowance,
+        });
 
         const selectedOfficeObj = offices.find((o) => String(o.id) === String(approvalOverrides.office_id));
         const officeState = selectedOfficeObj?.state || selectedOfficeObj?.city || selectedOfficeObj?.name || "MP";
@@ -1716,53 +1788,34 @@ function OnboardingForm() {
         const fixedGross = Number(formData.fixedGross) || 0;
         if (fixedGross <= 0) return null;
 
-        // Req 2.4: 50% Basic Salary of Gross/CTC, Metro 50% / Non-Metro 40% HRA
-        const basic = Math.round(fixedGross * 0.50);
         const hraApplicable = formData.hraApplicable !== "No";
         const isMetro = (formData as Record<string, string>).isMetro === "Yes";
-        const hra = hraApplicable ? Math.round(basic * (isMetro ? 0.50 : 0.40)) : 0;
         const conveyance = Number(formData.conveyance) || 0;
         const medicalAllowance = Number(formData.medicalAllowance) || 0;
         const specialAllowance = Number(formData.specialAllowance) || 0;
         const performanceAllowance = Number(formData.performanceAllowance) || 0;
 
-        const other = Math.max(0, fixedGross - (basic + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance));
-        const grossSalary = basic + hra + conveyance + medicalAllowance + specialAllowance + performanceAllowance + other;
-
-        let pfBase = basic;
-        if (formData.pfApplicable === "Yes" && formData.pfCeiling === "Yes") {
-            pfBase = Math.min(basic, 15000);
-        }
-
-        let pfEmployee = 0;
-        let pfEmployer = 0;
-        if (formData.pfApplicable === "Yes") {
-            const pEmpRate = parseFloat(formData.pfEmployeeRate) || 0.12;
-            const pEmprRate = parseFloat(formData.pfEmployerRate) || 0.12;
-            if (formData.pfContributionMode === "shared") {
-                pfEmployee = Math.round(pfBase * pEmpRate);
-                pfEmployer = Math.round(pfBase * pEmprRate);
-            } else if (formData.pfContributionMode === "employee_only") {
-                pfEmployee = Math.round(pfBase * pEmpRate);
-            } else if (formData.pfContributionMode === "employer_only") {
-                pfEmployer = Math.round(pfBase * pEmprRate);
-            }
-        }
-
-        let esiEmployee = 0;
-        let esiEmployer = 0;
-        if (formData.esicApplicable === "Yes") {
-            const eEmpRate = parseFloat(formData.esicEmployeeRate) || 0.0075;
-            const eEmprRate = parseFloat(formData.esicEmployerRate) || 0.0325;
-            if (formData.esicContributionMode === "shared") {
-                esiEmployee = Math.ceil(fixedGross * eEmpRate);
-                esiEmployer = Math.ceil(fixedGross * eEmprRate);
-            } else if (formData.esicContributionMode === "employee_only") {
-                esiEmployee = Math.ceil(fixedGross * eEmpRate);
-            } else if (formData.esicContributionMode === "employer_only") {
-                esiEmployer = Math.ceil(fixedGross * eEmprRate);
-            }
-        }
+        const {
+            basic, hra, other, grossSalary,
+            pfEmployee, pfEmployer, esiEmployee, esiEmployer,
+        } = computeOnboardingSalaryPreview({
+            fixedGross,
+            hraApplicable,
+            isMetro,
+            pfApplicable: formData.pfApplicable === "Yes",
+            pfCeiling: formData.pfCeiling === "Yes",
+            pfContributionMode: formData.pfContributionMode,
+            pfEmployeeRate: formData.pfEmployeeRate,
+            pfEmployerRate: formData.pfEmployerRate,
+            esicApplicable: formData.esicApplicable === "Yes",
+            esicContributionMode: formData.esicContributionMode,
+            esicEmployeeRate: formData.esicEmployeeRate,
+            esicEmployerRate: formData.esicEmployerRate,
+            conveyance,
+            medicalAllowance,
+            specialAllowance,
+            performanceAllowance,
+        });
 
         const selectedOfficeObj = offices.find((o) => String(o.id) === String(formData.location));
         const officeState = selectedOfficeObj?.state || selectedOfficeObj?.city || selectedOfficeObj?.name || "MP";
@@ -2214,16 +2267,16 @@ function OnboardingForm() {
                                                                         effective_work_days: sub.effective_work_days?.toString() || "26",
 
                                                                         pf_applicable: sub.pf_applicable !== false ? "Yes" : "No",
-                                                                        pf_ceiling: sub.pf_ceiling ? "Yes" : "No",
+                                                                        pf_ceiling: sub.pf_ceiling !== undefined ? (sub.pf_ceiling ? "Yes" : "No") : (activeRuleConfig?.pf_enforce_ceiling_default !== false ? "Yes" : "No"),
                                                                         pf_employment_date: sub.pf_employment_date || "",
                                                                         pf_contribution_mode: "shared",
-                                                                        pf_employee_rate: "0.12",
-                                                                        pf_employer_rate: "0.12",
+                                                                        pf_employee_rate: String(activeRuleConfig?.pf_employee_rate ?? "0.12"),
+                                                                        pf_employer_rate: String(activeRuleConfig?.pf_employer_rate ?? "0.13"),
                                                                         esic_applicable: sub.esic_applicable ? "Yes" : "No",
                                                                         esic_contribution_mode: "shared",
-                                                                        esic_employee_rate: "0.0075",
-                                                                        esic_employer_rate: "0.0325",
-                                                                        pt_applicable: "Yes",
+                                                                        esic_employee_rate: String(activeRuleConfig?.esic_employee_rate ?? "0.0075"),
+                                                                        esic_employer_rate: String(activeRuleConfig?.esic_employer_rate ?? "0.0325"),
+                                                                        pt_applicable: activeRuleConfig?.pt_enabled_default !== false ? "Yes" : "No",
                                                                         pf_number: sub.pf_number || "",
                                                                         uan: sub.uan || "",
                                                                         esic_number: sub.esic_number || "",
@@ -4017,7 +4070,7 @@ function OnboardingForm() {
                                                     <div>
                                                         <p className="text-[8px] font-black text-indigo-600 uppercase tracking-wider">PF Rates (EE / ER)</p>
                                                         <p className="text-xs font-bold text-slate-900 font-mono mt-0.5">
-                                                            {(Number(formData.pfEmployeeRate || 0.12) * 100).toFixed(0)}% / {(Number(formData.pfEmployerRate || 0.12) * 100).toFixed(0)}%
+                                                            {(Number(formData.pfEmployeeRate || activeRuleConfig?.pf_employee_rate || 0.12) * 100).toFixed(0)}% / {(Number(formData.pfEmployerRate || activeRuleConfig?.pf_employer_rate || 0.13) * 100).toFixed(0)}%
                                                         </p>
                                                     </div>
                                                     <div>
