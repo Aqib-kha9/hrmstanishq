@@ -232,17 +232,31 @@ interface SalaryComputation {
 
 function computeSalaryMetrics(
     salary: SalaryStructure | null | undefined,
-    rawEmp: BackendEmployee | null | undefined
+    rawEmp: BackendEmployee | null | undefined,
+    activeRule?: {
+        basic_pct?: number;
+        hra_metro_pct?: number;
+        hra_non_metro_pct?: number;
+        pf_employee_rate?: number;
+        pf_employer_rate?: number;
+        pf_wage_ceiling?: number;
+        esic_employee_rate?: number;
+        esic_employer_rate?: number;
+        esic_wage_ceiling?: number;
+        default_work_days?: number;
+    } | null
 ): SalaryComputation | null {
     const gross = Number(salary?.fixed_gross ?? rawEmp?.fixed_gross ?? 0);
     if (!gross || gross <= 0) return null;
 
     // 1. Earnings Breakdown (Req 2.4: 50% Basic Salary, Metro 50% / Non-Metro 40% HRA, Allowances)
-    const basic = Number(salary?.basic_salary ?? rawEmp?.basic_salary ?? Math.round(gross * 0.5));
+    const basicPct = Number(activeRule?.basic_pct ?? 0.5);
+    const basic = Number(salary?.basic_salary ?? rawEmp?.basic_salary ?? Math.round(gross * basicPct));
     const hraApplicable = salary?.hra_applicable !== false && (rawEmp as any)?.hra_applicable !== false;
     const empLocation = String((rawEmp as any)?.office?.state || (rawEmp as any)?.office?.city || (rawEmp as any)?.office?.name || "MP");
     const isMetro = Boolean(salary?.is_metro ?? (rawEmp as any)?.office?.is_metro ?? isMetroLocation(empLocation));
-    const hraPct = salary?.hra_pct != null ? Number(salary.hra_pct) : (isMetro ? 0.50 : 0.40);
+    const defaultHraPct = isMetro ? Number(activeRule?.hra_metro_pct ?? 0.50) : Number(activeRule?.hra_non_metro_pct ?? 0.40);
+    const hraPct = salary?.hra_pct != null ? Number(salary.hra_pct) : defaultHraPct;
     const hra = hraApplicable ? Number(salary?.hra ?? Math.round(basic * hraPct)) : 0;
     const special = Number(salary?.special_allowance ?? 0);
     const conveyance = Number(salary?.conveyance ?? 0);
@@ -271,16 +285,18 @@ function computeSalaryMetrics(
     const pfApplicable = Boolean(salary?.pf_applicable ?? rawEmp?.pf_applicable);
     const pfCeiling = Boolean(salary?.pf_ceiling ?? rawEmp?.pf_ceiling);
     const pfMode = (salary?.pf_contribution_mode ?? rawEmp?.pf_contribution_mode ?? "shared").toLowerCase();
-    const pfEmployeeRate = Number(salary?.pf_employee_rate ?? 0.12);
+    const pfEmployeeRate = Number(salary?.pf_employee_rate ?? activeRule?.pf_employee_rate ?? 0.12);
+    const pfCapAmt = Number((salary as any)?.pf_wage_limit ?? activeRule?.pf_wage_ceiling ?? 15000);
+    const esicCapAmt = Number((salary as any)?.esic_wage_limit ?? activeRule?.esic_wage_ceiling ?? 21000);
 
     let pfEmployee = 0;
     let pfNote = "Exempt / Opted out";
     if (pfApplicable) {
-        const pfWage = pfCeiling ? Math.min(basic, 15000) : basic;
+        const pfWage = pfCeiling ? Math.min(basic, pfCapAmt) : basic;
         if (pfMode === "shared" || pfMode === "employee_only") {
             pfEmployee = Math.round(pfWage * pfEmployeeRate);
             pfNote = pfCeiling
-                ? `${(pfEmployeeRate * 100).toFixed(0)}% of Basic (Cap ₹15,000 • ${pfMode.replace("_", " ")})`
+                ? `${(pfEmployeeRate * 100).toFixed(0)}% of Basic (Cap ₹${pfCapAmt.toLocaleString("en-IN")} • ${pfMode.replace("_", " ")})`
                 : `${(pfEmployeeRate * 100).toFixed(0)}% of actual Basic (${pfMode.replace("_", " ")})`;
         } else {
             pfNote = pfMode === "employer_only" ? "Employer Only (₹0 employee deduction)" : "Contribution Mode: None";
@@ -289,18 +305,18 @@ function computeSalaryMetrics(
 
     const esicApplicable = Boolean(salary?.esic_applicable ?? rawEmp?.esic_applicable);
     const esicMode = (salary?.esic_contribution_mode ?? rawEmp?.esic_contribution_mode ?? "shared").toLowerCase();
-    const esicEmployeeRate = Number(salary?.esic_employee_rate ?? 0.0075);
+    const esicEmployeeRate = Number(salary?.esic_employee_rate ?? activeRule?.esic_employee_rate ?? 0.0075);
     let esicEmployee = 0;
-    let esicNote = "Not applicable (Gross > ₹21,000)";
-    if (esicApplicable && gross <= 21000) {
+    let esicNote = `Not applicable (Gross > ₹${esicCapAmt.toLocaleString("en-IN")})`;
+    if (esicApplicable && gross <= esicCapAmt) {
         if (esicMode === "shared" || esicMode === "employee_only") {
             esicEmployee = Math.ceil(gross * esicEmployeeRate);
-            esicNote = `${(esicEmployeeRate * 100).toFixed(2)}% of Gross (Ceiling ₹21,000 • ${esicMode.replace("_", " ")})`;
+            esicNote = `${(esicEmployeeRate * 100).toFixed(2)}% of Gross (Ceiling ₹${esicCapAmt.toLocaleString("en-IN")} • ${esicMode.replace("_", " ")})`;
         } else {
             esicNote = esicMode === "employer_only" ? "Employer Only (₹0 employee deduction)" : "Contribution Mode: None";
         }
-    } else if (esicApplicable && gross > 21000) {
-        esicNote = "Exempt: Gross exceeds ₹21,000 threshold";
+    } else if (esicApplicable && gross > esicCapAmt) {
+        esicNote = `Exempt: Gross exceeds ₹${esicCapAmt.toLocaleString("en-IN")} threshold`;
     }
 
     const ptApplicable = salary?.pt_applicable ?? true;
@@ -338,11 +354,11 @@ function computeSalaryMetrics(
     const netTakeHomeAnnual = netTakeHomeMonthly * 12;
 
     // 3. Employer Statutory Contributions (CTC Inclusions)
-    const pfEmployerRate = Number(salary?.pf_employer_rate ?? 0.12);
+    const pfEmployerRate = Number(salary?.pf_employer_rate ?? activeRule?.pf_employer_rate ?? 0.13);
     let pfEmployer = 0;
     let pfEmployerNote = "Not applicable";
     if (pfApplicable) {
-        const pfWage = pfCeiling ? Math.min(basic, 15000) : basic;
+        const pfWage = pfCeiling ? Math.min(basic, pfCapAmt) : basic;
         if (pfMode === "shared" || pfMode === "employer_only") {
             pfEmployer = Math.round(pfWage * pfEmployerRate);
             const epsShare = Math.min(1250, Math.round(pfWage * 0.0833));
@@ -353,10 +369,10 @@ function computeSalaryMetrics(
         }
     }
 
-    const esicEmployerRate = Number(salary?.esic_employer_rate ?? 0.0325);
+    const esicEmployerRate = Number(salary?.esic_employer_rate ?? activeRule?.esic_employer_rate ?? 0.0325);
     let esicEmployer = 0;
     let esicEmployerNote = "Not applicable";
-    if (esicApplicable && gross <= 21000) {
+    if (esicApplicable && gross <= esicCapAmt) {
         if (esicMode === "shared" || esicMode === "employer_only") {
             esicEmployer = Math.ceil(gross * esicEmployerRate);
             esicEmployerNote = `${(esicEmployerRate * 100).toFixed(2)}% of Gross (Employer Contribution)`;
@@ -585,6 +601,7 @@ export default function EmployeeProfilePage() {
     const [reviews, setReviews] = useState<PerformanceReview[]>([]);
     const [leaveBalance, setLeaveBalance] = useState<LeaveBalance | null>(null);
     const [attendanceStats, setAttendanceStats] = useState<AttendanceStats | null>(null);
+    const [activeRule, setActiveRule] = useState<any>(null);
 
     // ID Card dialog
     const [idCardOpen, setIdCardOpen] = useState(false);
@@ -595,14 +612,15 @@ export default function EmployeeProfilePage() {
                 setLoading(true);
                 const id = params.id as string;
 
-                // Fetch employee + all related data in parallel
-                const [be, salaryRes, docsRes, reviewsRes, leaveRes, attendanceRes] = await Promise.allSettled([
+                // Fetch employee + all related data + Single-Source Active Rule in parallel
+                const [be, salaryRes, docsRes, reviewsRes, leaveRes, attendanceRes, ruleRes] = await Promise.allSettled([
                     apiGet<BackendEmployee>(`/employees/${id}`),
                     apiGet<SalaryResponse>(`/employees/${id}/salary`),
                     apiGet<DocumentItem[]>(`/documents/employee/${id}`, { limit: 100 }),
                     apiGet<PerformanceReview[]>(`/performance/employee/${id}/reviews`),
                     apiGet<LeaveBalance>(`/leave/balance/${id}`),
                     apiGet<AttendanceStats>(`/attendance/employee/${id}`),
+                    apiGet<any>(`/payroll/rules/active`),
                 ]);
 
                 // Employee (required)
@@ -621,6 +639,7 @@ export default function EmployeeProfilePage() {
                 if (reviewsRes.status === "fulfilled") setReviews(reviewsRes.value);
                 if (leaveRes.status === "fulfilled") setLeaveBalance(leaveRes.value);
                 if (attendanceRes.status === "fulfilled") setAttendanceStats(attendanceRes.value);
+                if (ruleRes.status === "fulfilled") setActiveRule((ruleRes.value as any)?.data || ruleRes.value);
             } catch (err) {
                 console.error("Failed to load profile:", err);
                 setEmployee(null);
@@ -636,8 +655,8 @@ export default function EmployeeProfilePage() {
 
     // ── Computed Calculations ──
     const salaryMetrics = useMemo(() => {
-        return computeSalaryMetrics(salary?.current, rawEmployee);
-    }, [salary, rawEmployee]);
+        return computeSalaryMetrics(salary?.current, rawEmployee, activeRule);
+    }, [salary, rawEmployee, activeRule]);
 
     const attendanceMetrics = useMemo(() => {
         return computeAttendanceStats(attendanceStats);

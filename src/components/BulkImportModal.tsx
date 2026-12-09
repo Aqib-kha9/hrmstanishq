@@ -154,19 +154,12 @@ export function BulkImportModal({ open, onOpenChange, companies, offices, onSucc
                 pf_applicable: parseBoolean(row["PF Applicable (TRUE/FALSE)"], true),
                 esic_applicable: parseBoolean(row["ESIC Applicable (TRUE/FALSE)"], false),
                 send_offer_letter: false, // Per user request
-
-                // Defaults for other complex fields to avoid validation errors
-                pf_employee_rate: 0.12,
-                pf_employer_rate: 0.12,
-                esic_employee_rate: 0.0075,
-                esic_employer_rate: 0.0325,
                 pf_contribution_mode: "shared",
                 esic_contribution_mode: "shared",
                 shift_start_time: "10:00",
                 shift_end_time: "19:00",
                 half_day_late_minutes: 60,
                 pt_applicable: true,
-                effective_work_days: 26,
             };
 
             try {
