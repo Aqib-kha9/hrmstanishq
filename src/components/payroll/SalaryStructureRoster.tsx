@@ -235,6 +235,11 @@ export function SalaryStructureRoster() {
         isMetro: editIsMetro,
         hraApplicable: editHraApplicable,
         esicApplicable: editEsicApplicable,
+        esicWageLimit: Number(activeRule?.esic_wage_ceiling ?? 21000),
+        state: editState,
+        basicPct: Number(activeRule?.basic_pct ?? 0.50),
+        hraMetroPct: Number(activeRule?.hra_metro_pct ?? 0.50),
+        hraNonMetroPct: Number(activeRule?.hra_non_metro_pct ?? 0.40),
       });
       return {
         grossMonthly: grossM,
@@ -261,14 +266,18 @@ export function SalaryStructureRoster() {
       employerPfPct: Number(activeRule?.pf_employer_rate ?? 0.13),
       employeePfPct: Number(activeRule?.pf_employee_rate ?? 0.12),
       esicApplicable: editEsicApplicable,
+      esicCalcBase: activeRule?.esic_calc_base_default || "Gross",
       esicWageLimit: Number(activeRule?.esic_wage_ceiling ?? 21000),
       employerEsicPct: Number(activeRule?.esic_employer_rate ?? 0.0325),
       employeeEsicPct: Number(activeRule?.esic_employee_rate ?? 0.0075),
       gratuityPct: Number(activeRule?.gratuity_rate ?? 0.0481),
       bonusPct: Number(activeRule?.bonus_rate ?? 0.0833),
+      bonusWageLimit: Number(activeRule?.bonus_wage_ceiling ?? 21000),
+      hraMetroPct: Number(activeRule?.hra_metro_pct ?? 0.50),
+      hraNonMetroPct: Number(activeRule?.hra_non_metro_pct ?? 0.40),
       bonusApplicable: editBonusApplicable,
       ptApplicable: editPtApplicable,
-    });
+    } as any);
     return {
       grossMonthly: res.monthly.gross,
       basicMonthly: res.monthly.basic,
@@ -279,6 +288,7 @@ export function SalaryStructureRoster() {
     editingRow, editStructureMode, editBasis, editAmount, editState, editCategory,
     editMinWage, editIsMetro, editHraApplicable, editPfApplicable, editEsicApplicable,
     editBonusApplicable, editPtApplicable, editManualBasic, editManualHra, editManualSpecial,
+    activeRule,
   ]);
 
   // Handle Edit Save
@@ -305,7 +315,7 @@ export function SalaryStructureRoster() {
         wages_category: editCategory,
         is_metro: editIsMetro,
         hra_applicable: editHraApplicable,
-        hra_pct: editHraApplicable ? (editIsMetro ? 0.5 : 0.4) : 0,
+        hra_pct: editHraApplicable ? (editIsMetro ? Number(activeRule?.hra_metro_pct ?? 0.5) : Number(activeRule?.hra_non_metro_pct ?? 0.4)) : 0,
         pf_applicable: editPfApplicable,
         esic_applicable: editEsicApplicable,
         pt_applicable: editPtApplicable,

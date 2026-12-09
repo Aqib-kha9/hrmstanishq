@@ -66,14 +66,17 @@ export function CTCStructureCalculator() {
 
   // PF Configuration
   const [pfApplicable, setPfApplicable] = useState<boolean>(false);
-  const [pfWageLimit, setPfWageLimit] = useState<number>(25000);
+  const [pfWageLimit, setPfWageLimit] = useState<number>(15000);
   const [employerPfPct, setEmployerPfPct] = useState<number>(0.13);
   const [employeePfPct, setEmployeePfPct] = useState<number>(0.12);
 
   // ESIC Configuration
   const [esicApplicable, setEsicApplicable] = useState<boolean>(false);
-  const [esicCalcBase, setEsicCalcBase] = useState<"Basic" | "Gross">("Basic");
+  const [esicCalcBase, setEsicCalcBase] = useState<"Basic" | "Gross">("Gross");
   const [esicWageLimit, setEsicWageLimit] = useState<number>(21000);
+  const [employerEsicPct, setEmployerEsicPct] = useState<number>(0.0325);
+  const [employeeEsicPct, setEmployeeEsicPct] = useState<number>(0.0075);
+  const [activeRule, setActiveRule] = useState<any>(null);
 
   // Gratuity & Bonus
   const [gratuityApplicable, setGratuityApplicable] = useState<boolean>(true);
@@ -121,11 +124,18 @@ export function CTCStructureCalculator() {
 
         const cfg = ruleRes?.data || ruleRes;
         if (cfg) {
+          setActiveRule(cfg);
           if (cfg.basic_pct != null) setBasicPct(Number(cfg.basic_pct));
+          if (cfg.hra_non_metro_pct != null) setHraPct(Number(cfg.hra_non_metro_pct));
           if (cfg.pf_wage_ceiling != null) setPfWageLimit(Number(cfg.pf_wage_ceiling));
           if (cfg.pf_employer_rate != null) setEmployerPfPct(Number(cfg.pf_employer_rate));
           if (cfg.pf_employee_rate != null) setEmployeePfPct(Number(cfg.pf_employee_rate));
           if (cfg.esic_wage_ceiling != null) setEsicWageLimit(Number(cfg.esic_wage_ceiling));
+          if (cfg.esic_employer_rate != null) setEmployerEsicPct(Number(cfg.esic_employer_rate));
+          if (cfg.esic_employee_rate != null) setEmployeeEsicPct(Number(cfg.esic_employee_rate));
+          if (cfg.esic_calc_base_default) {
+            setEsicCalcBase(String(cfg.esic_calc_base_default).toLowerCase() === "basic" ? "Basic" : "Gross");
+          }
           if (cfg.gratuity_rate != null) setGratuityPct(Number(cfg.gratuity_rate));
           if (cfg.bonus_rate != null) setBonusPct(Number(cfg.bonus_rate));
         }
@@ -174,6 +184,8 @@ export function CTCStructureCalculator() {
   // Compute live breakdown
   const calcResult = useMemo<SalaryEngineResult>(() => {
     const numericAmount = parseFloat(amountInput) || 0;
+    const ruleHraMetro = Number(activeRule?.hra_metro_pct ?? 0.50);
+    const ruleHraNonMetro = Number(activeRule?.hra_non_metro_pct ?? 0.40);
     return calculateSalaryStructure({
       basis,
       amount: numericAmount,
@@ -182,7 +194,9 @@ export function CTCStructureCalculator() {
       wagesCategory,
       minimumWage: currentMinimumWage,
       basicPct,
-      hraPct: hraApplicable ? (isMetro ? 0.50 : 0.40) : 0,
+      hraPct: hraApplicable ? (isMetro ? ruleHraMetro : ruleHraNonMetro) : 0,
+      hraMetroPct: ruleHraMetro,
+      hraNonMetroPct: ruleHraNonMetro,
       isMetro,
       hraApplicable,
       otherFixedAllowances,
@@ -193,10 +207,13 @@ export function CTCStructureCalculator() {
       esicApplicable,
       esicCalcBase,
       esicWageLimit,
+      employerEsicPct,
+      employeeEsicPct,
       gratuityApplicable,
       gratuityPct,
       bonusApplicable,
       bonusPct,
+      bonusWageLimit: Number(activeRule?.bonus_wage_ceiling ?? 21000),
       ptApplicable,
       gender,
       customPtSlabs: ptSlabs,
@@ -204,7 +221,7 @@ export function CTCStructureCalculator() {
       lwfMonthly,
       loanEmiMonthly,
       otherDeductionsMonthly,
-    });
+    } as any);
   }, [
     basis,
     amountInput,
@@ -214,6 +231,7 @@ export function CTCStructureCalculator() {
     currentMinimumWage,
     basicPct,
     hraPct,
+    activeRule,
     isMetro,
     hraApplicable,
     ptApplicable,
@@ -226,6 +244,8 @@ export function CTCStructureCalculator() {
     esicApplicable,
     esicCalcBase,
     esicWageLimit,
+    employerEsicPct,
+    employeeEsicPct,
     gratuityApplicable,
     gratuityPct,
     bonusApplicable,
